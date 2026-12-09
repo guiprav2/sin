@@ -1,0 +1,1467 @@
+import * as G from '../lib/groups.js';
+import * as M from '../lib/music.js';
+import * as Media from '../lib/media.js';
+import { Engine, wav } from '../lib/engine.js';
+import * as SoundFont from '../lib/soundfont.js';
+import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
+
+let ROWS = 20;
+let SNAPS = { '1/4': 8, '1/8': 4, '1/16': 2, Off: 1 };
+let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
+let DRUMS = { 36: 'Kick', 38: 'Snare', 39: 'Clap', 41: 'Tom', 42: 'Hat', 45: 'Tom', 46: 'Open', 48: 'Tom', 49: 'Crash' };
+let PIANO_KEYS = 'awsedftgyhujkolp';
+let STORAGE = 'sin.song';
+
+let clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+let pct = x => +(x * 100).toFixed(3) + '%';
+let plural = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;
+let lin = (a, b, step) => ({ to: v => (v - a) / (b - a), from: x => +(Math.round((a + x * (b - a)) / step) * step).toFixed(4) });
+let log = (a, b) => ({ to: v => Math.log(v / a) / Math.log(b / a), from: x => +(a * (b / a) ** x).toPrecision(3) });
+let list = (...xs) => ({ to: v => Math.max(0, xs.indexOf(v)) / (xs.length - 1), from: x => xs[Math.round(x * (xs.length - 1))] });
+let unit = { ...lin(0, 1, 0.01), fmt: v => Math.round(v * 100) + '%' };
+let secs = { fmt: v => (v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(1) + ' s') };
+let semis = { ...lin(-24, 24, 1), fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} st` };
+
+// Knobs by device. `in` is the part of the track they change.
+let KNOBS = {
+  arp: [
+    { id: 'rate', label: 'Rate', ...list(8, 4, 2, 1), fmt: v => `1/${32 / v}`, def: 4 },
+    { id: 'oct', label: 'Octaves', ...lin(1, 4, 1), fmt: v => `${v}`, def: 1 },
+    { id: 'gate', label: 'Gate', ...lin(0.1, 1, 0.01), fmt: unit.fmt, def: 0.8 },
+  ],
+  osc1: [{ id: 't1', label: 'Tune', ...semis, def: 0 }, { id: 'l1', label: 'Level', ...unit, def: 0.8 }],
+  osc2: [{ id: 't2', label: 'Tune', ...semis, def: 0 }, { id: 'l2', label: 'Level', ...unit, def: 0.5 }],
+  filter: [
+    { id: 'cut', label: 'Cutoff', ...log(60, 14000), fmt: v => (v < 1000 ? Math.round(v) + ' Hz' : (v / 1000).toFixed(1) + ' kHz'), def: 1800 },
+    { id: 'res', label: 'Reso', ...unit, def: 0.3 },
+  ],
+  env: [
+    { id: 'a', label: 'Attack', ...log(0.002, 3), ...secs, def: 0.012 },
+    { id: 'd', label: 'Decay', ...log(0.01, 4), ...secs, def: 0.24 },
+    { id: 's', label: 'Sustain', ...unit, def: 0.6 },
+    { id: 'r', label: 'Release', ...log(0.02, 5), ...secs, def: 0.38 },
+  ],
+  inst: [
+    { id: 'tune', label: 'Tune', ...semis, def: 0 },
+    { id: 'cut', label: 'Cutoff', ...log(60, 20000), fmt: v => (v >= 20000 ? 'Open' : v < 1000 ? Math.round(v) + ' Hz' : (v / 1000).toFixed(1) + ' kHz'), def: 20000 },
+    { id: 'a', label: 'Attack', ...log(0.002, 3), fmt: v => (v <= 0.002 ? 'Natural' : secs.fmt(v)), def: 0.002 },
+    { id: 'r', label: 'Release', ...log(0.1, 10), fmt: v => `× ${v < 1 ? v.toFixed(1) : +v.toFixed(1)}`, def: 1 },
+  ],
+  out: [{ id: 'vol', label: 'Volume', ...unit, def: 0.8 }, { id: 'dly', label: 'Delay', ...unit, def: 0 }, { id: 'rev', label: 'Reverb', ...unit, def: 0.1 }],
+};
+
+function knobSvg(x) {
+  let a = -135 + 270 * clamp(x, 0, 1), rad = d => (d * Math.PI) / 180;
+  let pt = (d, r) => `${(20 + r * Math.sin(rad(d))).toFixed(1)} ${(20 - r * Math.cos(rad(d))).toFixed(1)}`;
+  let arc = (to, c) => `<path d="M${pt(-135, 15)}A15 15 0 ${+(to > 45)} 1 ${pt(to, 15)}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"></path>`;
+  return `<svg viewBox="0 0 40 40" class="size-11" aria-hidden="true">${arc(135, '#a3a7a0')}${x > 0.005 ? arc(a, '#d93622') : ''}<circle cx="20" cy="20" r="10.5" fill="#2a2e2c"></circle><path d="M${pt(a, 4)}L${pt(a, 9.5)}" stroke="#f1e8d2" stroke-width="2" stroke-linecap="round"></path></svg>`;
+}
+
+let screenSvg = d => `<svg viewBox="0 0 80 68" class="size-full" aria-hidden="true"><path d="${d}" fill="none" stroke="#f1e8d2" stroke-width="2" stroke-linejoin="round"></path></svg>`;
+
+function filterPath(s) {
+  let path = '', q = 0.3 + s.res * 14;
+  for (let i = 0; i <= 36; i++) {
+    let w = (40 * 400 ** (i / 36)) / s.cut, den = Math.sqrt((1 - w * w) ** 2 + (w / q) ** 2) || 1e-3;
+    let g = (s.ft === 'Low' ? 1 : s.ft === 'High' ? w * w : w / q) / den;
+    path += `${i ? 'L' : 'M'}${4 + i * 2} ${clamp(38 - 10 * Math.log2(Math.max(g, 0.01)) * 0.8, 6, 64).toFixed(1)}`;
+  }
+  return path;
+}
+
+function envPath(s) {
+  let w = (v, max) => 4 + 16 * clamp(Math.sqrt(v / max), 0, 1);
+  let x1 = 4 + w(s.a, 3), x2 = x1 + w(s.d, 4), x3 = x2 + 12, x4 = x3 + w(s.r, 5), y = 60 - 48 * s.s;
+  return `M4 60L${x1} 12L${x2} ${y}H${x3}L${x4} 60`;
+}
+
+export default class App {
+  // Everything the page shows that has to be worked out from the song lives in state.app.v (see refresh).
+  state = {
+    song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
+    playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
+    view: { bar: 0, bars: 8, top: 76 }, v: {},
+  };
+
+  sel = new Set(); // Selected note ids
+  focus = null; // The group copy being worked on: { g, c }
+  clipId = null;
+  clipboard = null;
+  pos = 0; // Playhead, in ticks
+  media = new Map();
+  undos = [];
+  redos = [];
+  cache = new Map();
+
+  constructor() {
+    let song = null;
+    try { song = JSON.parse(localStorage.getItem(STORAGE)); } catch (err) { console.warn('Saved song unreadable', err); }
+    let first = !song?.tracks;
+    this.state.song = first ? demo() : upgrade(song);
+    this.state.trackId = this.state.song.tracks[0]?.id;
+    if (first) {
+      this.pos = 112;
+      let c = G.copies(this.state.song, this.state.song.groups[0].id)[2];
+      this.select(c.notes.map(n => n.id), { g: c.g, c: c.c });
+      this.state.arpScope = 'Chords';
+    } else this.frame();
+    this.saved = JSON.stringify(this.state.song);
+    this.refresh();
+  }
+
+  get song() { return this.state.song; }
+  get track() { return this.song.tracks.find(t => t.id === this.state.trackId) || this.song.tracks[0]; }
+  get bar() { return this.song.beats * BEAT; }
+  get snap() { return SNAPS[this.state.snap]; }
+  get rate() { return (this.song.tempo / 60) * BEAT; } // Ticks per second
+  get view0() { return this.state.view.bar * this.bar; }
+  get viewLen() { return this.state.view.bars * this.bar; }
+
+  get end() {
+    let e = 0;
+    for (let t of this.song.tracks) {
+      for (let n of t.notes || []) e = Math.max(e, n.s + n.d);
+      for (let c of t.clips || []) e = Math.max(e, c.s + c.secs * this.rate);
+    }
+    return Math.max(1, Math.ceil(e / this.bar - 0.001)) * this.bar;
+  }
+
+  /* Selection and view */
+
+  select(ids, focus) {
+    this.sel = new Set(ids);
+    this.clipId = null;
+    if (focus === undefined) {
+      let best = null, most = 0;
+      for (let c of G.copies(this.song)) {
+        let n = c.notes.filter(x => this.sel.has(x.id)).length;
+        if (this.focus?.g === c.g && this.focus.c === c.c && n) n += 1000;
+        if (n > most) [best, most] = [{ g: c.g, c: c.c }, n];
+      }
+      focus = best;
+    }
+    this.focus = focus;
+    let g = focus && this.song.groups.find(x => x.id === focus.g);
+    if (g) this.state.arpScope = g.name;
+  }
+
+  selectCopy(c) {
+    if (c.track !== this.track.id) {
+      this.state.trackId = c.track;
+      this.frame();
+    }
+    this.select(c.notes.map(n => n.id), { g: c.g, c: c.c });
+    this.reveal(c.s);
+  }
+
+  reveal(u) {
+    let { view } = this.state, b = Math.floor(u / this.bar);
+    if (b < view.bar || b >= view.bar + view.bars) view.bar = Math.floor(b / view.bars) * view.bars;
+  }
+
+  // Scroll the note editor vertically to the track's notes.
+  frame() {
+    let ps = this.track?.notes?.map(n => n.p) || [];
+    if (!ps.length) ps = this.track?.type === 'drums' ? [36, 49] : [60, 76];
+    let hi = Math.max(...ps), lo = Math.min(...ps);
+    this.state.view.top = clamp(hi + Math.max(0, Math.floor((ROWS - 1 - (hi - lo)) / 2)), ROWS + 11, 119);
+  }
+
+  /* History */
+
+  // Call after every change to the song.
+  commit() {
+    this.song.tempo = clamp(Math.round(+this.song.tempo) || 120, 30, 300);
+    this.song.beats = +this.song.beats || 4;
+    let json = JSON.stringify(this.song);
+    if (json !== this.saved) {
+      this.undos.push(this.saved);
+      if (this.undos.length > 200) this.undos.shift();
+      this.redos = [];
+      this.saved = json;
+      this.store();
+    }
+    this.refresh();
+  }
+
+  store() {
+    try { localStorage.setItem(STORAGE, this.saved); } catch (err) { this.say("This browser's storage is full, so the song isn't being saved."); }
+  }
+
+  travel(from, to) {
+    if (!from.length) return;
+    to.push(this.saved);
+    this.saved = from.pop();
+    this.load(JSON.parse(this.saved));
+    this.store();
+  }
+
+  load(song) {
+    this.state.song = song;
+    if (!song.tracks.some(t => t.id === this.state.trackId)) this.state.trackId = song.tracks[0]?.id;
+    this.refresh();
+  }
+
+  say(text) {
+    this.state.message = text;
+    clearTimeout(this.sayTimer);
+    this.sayTimer = setTimeout(() => { this.state.message = ''; d.update(); }, 5000);
+  }
+
+  /* What the page shows */
+
+  // Reuses objects between refreshes, so list items keep their elements.
+  vm(key, props) {
+    let o = this.cache.get(key) || {};
+    for (let k of Object.keys(o)) if (!(k in props)) delete o[k];
+    Object.assign(o, props);
+    this.cache.set(key, o);
+    return o;
+  }
+
+  refresh() {
+    let { state, song, track, bar } = this;
+    this.events = null;
+    let notes = track?.notes || [], alive = new Set(G.allNotes(song).map(n => n.id));
+    for (let id of this.sel) if (!alive.has(id)) this.sel.delete(id);
+    let all = G.copies(song), focused = this.focus && all.find(c => c.g === this.focus.g && c.c === this.focus.c);
+    if (!focused) this.focus = null;
+    let color = Object.fromEntries(song.groups.map(g => [g.id, g.color]));
+    let chosen = notes.filter(n => this.sel.has(n.id));
+    let v = state.v;
+
+    this.refreshRoll(v, notes, chosen, all, color);
+    this.refreshArrangement(v, all, color);
+    this.refreshInspector(v, chosen, all, focused);
+    this.refreshRack(v);
+    this.refreshSounds(v);
+    this.loadSounds();
+    this.engine?.sync(song);
+    this.paint();
+  }
+
+  arpFor(track, n) {
+    for (let m of n.m) {
+      let g = this.song.groups.find(x => x.id === m.g);
+      if (g?.arp.on) return g.arp;
+    }
+    return track.arp?.on ? track.arp : null;
+  }
+
+  arpNotes(track) {
+    let by = new Map();
+    if (track.type !== 'synth') return [];
+    for (let n of track.notes) {
+      let arp = this.arpFor(track, n);
+      if (arp) by.has(arp) ? by.get(arp).push(n) : by.set(arp, [n]);
+    }
+    return [...by].flatMap(([arp, ns]) => M.arpeggiate(ns, arp));
+  }
+
+  refreshRoll(v, notes, chosen, all, color) {
+    let { state, song, track, bar, view0, viewLen } = this, { top } = state.view;
+    let x = u => pct((u - view0) / viewLen), w = u => pct(u / viewLen);
+    let seen = (s, d) => s < view0 + viewLen && s + d > view0;
+    let span = (s, d) => `left-[${x(s)}] w-[calc(${w(d)}-2px)]`;
+    let drums = track?.type === 'drums';
+    v.roll = !!track?.notes;
+
+    v.keys = Array.from({ length: ROWS }, (_, i) => {
+      let p = top - i, black = M.isBlack(p);
+      let label = drums ? DRUMS[p] : [0, 4, 9].includes(p % 12) && M.noteName(p);
+      return this.vm('key' + i, {
+        p, label: label || ' ',
+        cls: drums ? 'bg-(--scr2) text-(--ivory) border-b border-(--line)' : black ? 'bg-[#0e1010] mr-5' : 'bg-[#d9d6ca] text-(--ink) border-b border-[#8f918a]',
+        row: drums ? (DRUMS[p] ? 'bg-white/[0.05]' : 'bg-black/45') : p % 12 === M.NAMES.indexOf(song.key.root) ? 'bg-white/[0.07]' : M.inScale(p, song.key) ? '' : 'bg-black/45',
+      });
+    });
+
+    v.bars = Array.from({ length: state.view.bars }, (_, i) => {
+      let s = view0 + i * bar, sounding = [];
+      for (let t of song.tracks) {
+        if (t.type !== 'synth') continue;
+        for (let n of t.notes) {
+          let len = Math.min(n.s + n.d, s + bar) - Math.max(n.s, s);
+          if (len > 0) sounding.push({ p: n.p, w: len });
+        }
+      }
+      return this.vm('bar' + i, { n: state.view.bar + i + 1, chord: M.detectChord(sounding, song.key) || ' ' });
+    });
+    v.beats = Array.from({ length: Math.min(128, (state.view.bars * bar) / (state.view.bars > 8 ? 8 : 4)) }, (_, i) =>
+      this.vm('beat' + i, { cls: (i * (state.view.bars > 8 ? 8 : 4)) % bar === 0 ? 'border-white/20' : 'border-white/5' }));
+
+    let linked = G.linked(song, this.sel);
+    v.notes = notes.filter(n => seen(n.s, n.d) && n.p <= top && n.p > top - ROWS).map(n => {
+      let cs = [...new Set(n.m.map(m => color[m.g]))], arp = track.type === 'synth' && this.arpFor(track, n);
+      let fill = arp ? `bg-[${cs[0] || '#f1e8d2'}]/25 border-[${cs[0] || '#f1e8d2'}]` : 'border-(--scr) ' + (cs.length > 1 ? `bg-linear-to-b from-[${cs[0]}] from-50% to-[${cs[1]}] to-50%` : `bg-[${cs[0] || '#f1e8d2'}]`);
+      let ring = this.sel.has(n.id) ? 'outline-2 outline-white z-10' : linked.has(n) ? 'outline-1 outline-dashed outline-white/70' : '';
+      return this.vm('n' + n.id, { cls: `${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}` });
+    });
+    v.arps = (track?.notes ? this.arpNotes(track) : []).filter(a => seen(a.s, a.d) && a.p <= top && a.p > top - ROWS).map((a, i) => {
+      let m = notes.find(n => n.id === a.id)?.m[0];
+      return this.vm('arp' + i, { cls: `left-[${x(a.s)}] w-[calc(${w(a.d)}-1px)] top-[${(top - a.p) * 5}%] bg-[${color[m?.g] || '#f1e8d2'}]` });
+    });
+    v.vels = notes.filter(n => seen(n.s, 0.1)).sort((a, b) => b.v - a.v).map(n =>
+      this.vm('v' + n.id, { cls: `left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? 'outline-1 outline-white' : ''}` }));
+
+    // Group bars, packed into as few rows as overlaps allow.
+    let mine = all.filter(c => c.track === track?.id && seen(c.s, c.e - c.s)), ends = [], order = song.groups.map(g => g.id);
+    mine.sort((a, b) => a.s - b.s || order.indexOf(a.g) - order.indexOf(b.g));
+    let rowsFor = mine.map(c => {
+      let want = Math.min(order.indexOf(c.g), 2), free = i => (ends[i] ?? -1) <= c.s;
+      if (!free(want)) { want = 0; while (!free(want)) want++; }
+      ends[want] = c.e;
+      return want;
+    });
+    let lanes = Math.max(3, ...rowsFor.map(r => r + 1));
+    v.laneCls = `h-[${lanes * 22 + 4}px]`;
+    v.copies = mine.map((c, i) => this.vm('c' + c.key, {
+      key: c.key, name: song.groups.find(g => g.id === c.g).name,
+      cls: `${span(c.s, c.e - c.s)} top-[${3 + rowsFor[i] * 22}px] bg-[${color[c.g]}] ${this.focus?.g === c.g && this.focus.c === c.c ? 'outline-2 outline-white z-10' : ''}`,
+    }));
+
+    v.band = v.chip = '';
+    if (chosen.length) {
+      let a = Math.min(...chosen.map(n => n.s)), b = Math.max(...chosen.map(n => n.s + n.d)), low = Math.min(...chosen.map(n => n.p));
+      let row = top - low + 1;
+      if (seen(a, b - a)) {
+        v.band = `left-[${x(a)}] w-[${w(b - a)}]`;
+        v.chip = `left-[${x((Math.max(a, view0) + Math.min(b, view0 + viewLen)) / 2)}] ${row > 17 || row < 0 ? 'top-1.5' : `top-[calc(${row * 5}%+6px)]`}`;
+      }
+      v.chipText = plural(chosen.length, 'note');
+    }
+    let { on, a, b } = song.loop;
+    v.loop = on && seen(a, b - a) ? `left-[${x(a)}] w-[${w(b - a)}]` : '';
+  }
+
+  refreshArrangement(v, all, color) {
+    let { state, song, bar } = this;
+    let bars = Math.max(16, Math.ceil(this.end / bar / 4) * 4, state.view.bar + state.view.bars);
+    this.arrLen = bars * bar;
+    let x = u => pct(u / this.arrLen);
+    v.arrBars = Array.from({ length: bars }, (_, i) => this.vm('ab' + i, { n: bars <= 32 || i % 4 === 0 ? i + 1 : ' ' }));
+    v.window = `left-[${x(this.view0)}] w-[${x(this.viewLen)}]`;
+    let { on, a, b } = song.loop;
+    v.arrLoop = on ? `left-[${x(a)}] w-[${x(b - a)}]` : '';
+
+    v.tracks = song.tracks.map(t => {
+      let sel = t.id === this.track?.id, svg = '', clips = [];
+      if (t.notes) {
+        let mine = all.filter(c => c.track === t.id), groups = [...new Set(mine.map(c => c.g))];
+        let rect = (s, d, y, h, c) => `<rect x="${s}" y="${y}" width="${Math.max(0.5, d - 0.6)}" height="${h}" fill="${c}"></rect>`;
+        let loose = t.notes.filter(n => !n.m.length), ps = t.notes.map(n => n.p), hi = Math.max(...ps), lo = Math.min(...ps);
+        let used = new Set(loose.map(n => Math.floor(n.s / bar)));
+        for (let i of used) svg += rect(i * bar, bar + 0.6, 4, 28, groups.length ? '#2c3230' : '#4a504d');
+        let h = 24 / Math.max(3, groups.length);
+        for (let c of mine) svg += rect(c.s, c.e - c.s, 6 + groups.indexOf(c.g) * h, h - 1, color[c.g]);
+        for (let n of loose) svg += rect(n.s, n.d, 6 + ((hi - n.p) / Math.max(1, hi - lo)) * 21, 3, '#f1e8d2');
+        svg = `<svg viewBox="0 0 ${this.arrLen} 36" preserveAspectRatio="none" class="absolute inset-0 size-full" aria-hidden="true">${svg}</svg>`;
+      } else {
+        clips = t.clips.map(c => this.vm('clip' + c.id, {
+          name: this.media.has(c.media) ? c.name : `${c.name} (loading or missing)`, html: this.media.get(c.media)?.html || '',
+          cls: `left-[${x(c.s)}] w-[calc(${x(c.secs * this.rate)}-2px)] ${this.clipId === c.id ? 'outline-2 outline-white z-10' : ''}`,
+        }));
+      }
+      return this.vm('t' + t.id, {
+        id: t.id, name: t.name, svg, clips, empty: t.clips && !t.clips.length,
+        icon: `${ICONS[t.type]} ${sel ? 'text-(--red)' : 'text-(--dim)'}`,
+        cls: sel ? 'bg-(--scr2) font-semibold' : '',
+        mute: t.mute ? 'bg-(--ivory) text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white',
+        solo: t.solo ? 'bg-[#f5cf45] text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white',
+      });
+    });
+    v.hasVideo = song.tracks.some(t => t.type === 'video' && t.clips.length);
+  }
+
+  refreshInspector(v, chosen, all, focused) {
+    let { song, track, bar, state } = this, clip = this.clip();
+    v.picked = chosen.length > 0;
+    v.movable = v.picked || !!clip;
+    v.clip = !!clip;
+    v.track = track;
+    v.editable = !v.movable && !!track;
+    if (chosen.length) {
+      let first = Math.floor(Math.min(...chosen.map(n => n.s)) / bar) + 1, last = Math.ceil(Math.max(...chosen.map(n => n.s + n.d)) / bar);
+      let chord = track.type === 'synth' && M.detectChord(chosen.map(n => ({ p: n.p, w: n.d })), song.key);
+      v.title = `${plural(chosen.length, 'note')} selected`;
+      v.sub = `${track.name}, ${first >= last ? `bar ${first}` : `bars ${first} to ${last}`}.${chord ? ` Outlines ${chord.replace(/^([A-G]#?)m$/, '$1 minor').replace(/^([A-G]#?)$/, '$1 major')}.` : ''}`;
+    } else if (clip) {
+      v.title = clip.name;
+      v.sub = `${track.name}, ${clip.secs.toFixed(1)} seconds.`;
+    } else {
+      v.title = track ? track.name : 'No tracks';
+      v.sub = !track ? 'Add a track to get started.' : track.notes ? 'Drag across notes, or along the bar numbers, to select a range.' : 'Click a clip to select it.';
+    }
+
+    v.group = focused ? song.groups.find(g => g.id === focused.g) : null;
+    if (focused) {
+      let mine = all.filter(c => c.g === focused.g), others = new Map();
+      v.copyText = `copy ${mine.indexOf(focused) + 1} of ${mine.length}`;
+      v.groupText = mine.length > 1 ? `Edits here change all ${mine.length} copies.` : 'Place another copy, and edits to either will change both.';
+      for (let n of focused.notes) for (let m of n.m) if (m.g !== focused.g) others.set(m.g, (others.get(m.g) || 0) + 1);
+      for (let [g, n] of others) v.groupText += ` ${plural(n, 'note')} also ${n === 1 ? 'belongs' : 'belong'} to ${song.groups.find(x => x.id === g).name}, so its copies change too.`;
+      v.groupColor = `bg-[${v.group.color}]`;
+      v.places = mine.map(c => this.vm('p' + c.key, { key: c.key, n: Math.floor(c.s / bar) + 1, cls: c === focused ? 'bg-(--ink) text-white font-semibold' : 'bg-(--key) hover:bg-white' }));
+    }
+    v.groups = song.groups.map(g => this.vm('g' + g.id, {
+      id: g.id, name: g.name, count: plural(all.filter(c => c.g === g.id).length, 'copy', 'copies'),
+      color: `bg-[${g.color}]`, cls: g === v.group ? 'bg-(--key)' : 'hover:bg-(--key)',
+    }));
+  }
+
+  // The arpeggiator settings shown in the rack: a group's, or the whole track's.
+  arp() {
+    return this.song.groups.find(g => g.name === this.state.arpScope)?.arp || this.track?.arp;
+  }
+
+  knobTarget(dev) {
+    return dev === 'arp' ? this.arp() : dev === 'out' ? this.track : dev === 'inst' ? this.track?.inst : this.track?.synth;
+  }
+
+  refreshRack(v) {
+    let { state, song, track } = this;
+    v.synth = track?.type === 'synth';
+    v.sounds = !!track;
+    v.osc = v.synth && !track.inst;
+    v.inst = !!track?.inst;
+    v.plays = !!track?.notes;
+    let here = new Set((track?.notes || []).flatMap(n => n.m.map(m => m.g)));
+    v.scopes = ['Whole track', ...song.groups.filter(g => here.has(g.id)).map(g => g.name)];
+    if (!v.scopes.includes(state.arpScope)) state.arpScope = 'Whole track';
+    v.scopeList = v.scopes.map((name, i) => this.vm('scope' + i, { name }));
+    v.arp = v.synth ? this.arp() : null;
+    // Options are rendered after the select, so pick the current one once they're there.
+    requestAnimationFrame(() => {
+      let el = document.getElementById('arpScope');
+      if (el) el.selectedIndex = v.scopes.indexOf(state.arpScope);
+    });
+    let segs = (key, names, value) => names.map(name => this.vm(key + name, { name, cls: name === value ? 'bg-(--ink) text-white' : 'hover:bg-white' }));
+    let s = track?.synth;
+    v.knobs = {};
+    for (let [dev, ks] of Object.entries(KNOBS)) {
+      let target = this.knobTarget(dev);
+      if (!['out', 'inst'].includes(dev) && !v.synth) target = null;
+      v.knobs[dev] = target ? ks.map(k => this.vm(`k${dev}.${k.id}`, { dev, id: k.id, label: k.label, value: k.fmt(target[k.id]), svg: knobSvg(k.to(target[k.id])), tip: `${k.label}: ${k.fmt(target[k.id])}. Drag, or double-click to reset.` })) : [];
+    }
+    if (!v.synth) return;
+    v.modes = segs('mode', ['Up', 'Down', 'Both', 'Random'], v.arp.mode);
+    v.w1 = segs('w1', ['Saw', 'Square', 'Sine'], s.w1);
+    v.w2 = segs('w2', ['Saw', 'Square', 'Sine'], s.w2);
+    v.ft = segs('ft', ['Low', 'Band', 'High'], s.ft);
+    v.filterSvg = screenSvg(filterPath(s));
+    v.envSvg = screenSvg(envPath(s));
+  }
+
+  // The sound picker.
+  refreshSounds(v) {
+    let { state, track } = this, inst = track?.inst, drums = track?.type === 'drums', plain = drums ? 'Built-in drums' : 'Built-in synth';
+    v.soundName = inst ? inst.name : plain;
+    v.soundFrom = inst ? inst.fontName : 'No SoundFont';
+    if (state.menu === 'sounds' && !track?.notes) state.menu = '';
+    if (state.menu !== 'sounds') return;
+    let font = SoundFont.find(state.fontId);
+    let tab = (id, name) => this.vm('font' + id, { id, name, cls: id === (font?.id || '') ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--dim) hover:bg-(--line) hover:text-white' });
+    v.fonts = [tab('', plain), ...SoundFont.all().map(f => tab(f.id, f.name))];
+    v.fontOpen = !!font;
+    v.presets = !font ? [] : SoundFont.catalog(font, drums, state.soundQuery).map(x => this.vm(`sf${font.id}.${x.bank}.${x.prog}`, {
+      bank: x.bank, prog: x.prog, name: x.name, head: x.head,
+      cls: inst?.font === font.id && inst.bank === x.bank && inst.prog === x.prog ? 'bg-(--ivory) text-(--ink) font-semibold' : 'hover:bg-(--line)',
+    }));
+    v.soundNote = !font ? `${plain}: shape the sound with the controls below.` : !font.presets ? (this.fontError || 'Opening…') : v.presets.length ? '' : state.soundQuery ? 'No instrument matches.' : drums ? 'This SoundFont has no drum kits.' : 'This SoundFont has only drum kits.';
+  }
+
+  // Gets the instruments the song uses. Resolves once they're all ready, or known to be unavailable.
+  loadSounds(retry) {
+    if (retry) this.badSounds.clear();
+    return Promise.all(this.song.tracks.filter(t => t.inst && !SoundFont.ready(t.inst)).map(async ({ inst }) => {
+      let key = [inst.font, inst.bank, inst.prog].join();
+      if (this.badSounds.has(key)) return;
+      try { await SoundFont.load(inst); } catch (err) {
+        if (this.badSounds.has(key)) return;
+        this.badSounds.add(key);
+        console.error(err);
+        this.say(`Couldn't load ${inst.name}, so a built-in sound is standing in. ${err.message}.`);
+        d.update();
+      }
+    }));
+  }
+
+  badSounds = new Set();
+
+  async soundsReady() {
+    if (this.song.tracks.every(t => !t.inst || SoundFont.ready(t.inst))) return;
+    let text = 'Loading sounds…';
+    this.say(text);
+    d.update();
+    await this.loadSounds(true);
+    if (this.state.message === text) this.state.message = '';
+  }
+
+  // Opens a font's list of instruments in the picker.
+  async showFont(id) {
+    this.state.fontId = id;
+    this.fontError = '';
+    this.refresh();
+    try { await SoundFont.find(id)?.open(); } catch (err) { this.fontError = `Couldn't open it. ${err.message}.`; }
+    this.refresh();
+  }
+
+  // Cheap per-frame updates that don't need a render: playheads, clock, video.
+  paint() {
+    let el = id => document.getElementById(id), u = this.pos, b = this.bar;
+    let place = (id, x) => {
+      let e = el(id);
+      if (!e) return;
+      e.style.left = pct(x);
+      e.style.visibility = x < 0 || x > 1 ? 'hidden' : 'visible';
+    };
+    place('rollhead', (u - this.view0) / this.viewLen);
+    place('arrhead', u / this.arrLen);
+    let text = (id, s) => { let e = el(id); if (e && e.textContent !== s) e.textContent = s; };
+    let t = u / this.rate, f = Math.floor(u + 0.001);
+    text('lcdBar', `${Math.floor(f / b) + 1}.${Math.floor((f % b) / BEAT) + 1}.${Math.floor((f % BEAT) / 2) + 1}`);
+    text('lcdTime', `${Math.floor(t / 60)}:${(t % 60 < 10 ? '0' : '') + (Math.floor((t % 60) * 10) / 10).toFixed(1)}`);
+    this.paintVideo();
+  }
+
+  paintVideo() {
+    let monitor = document.getElementById('monitor'), shown = null;
+    for (let t of this.song.tracks) {
+      if (t.type !== 'video' || t.mute) continue;
+      for (let c of t.clips) {
+        let el = this.media.get(c.media)?.el, at = (this.pos - c.s) / this.rate;
+        if (el && at >= 0 && at < c.secs) shown = { el, at };
+      }
+    }
+    for (let m of this.media.values()) if (m.el && m.el !== shown?.el) { m.el.pause(); m.el.remove(); }
+    if (!shown || !monitor) return;
+    let { el, at } = shown;
+    if (el.parentNode !== monitor) monitor.append(el);
+    if (Math.abs(el.currentTime - at) > (this.state.playing ? 0.25 : 0.02) && !el.seeking) el.currentTime = at;
+    if (this.state.playing && el.paused) el.play().catch(() => {});
+    if (!this.state.playing && !el.paused) el.pause();
+  }
+
+  /* Playback */
+
+  audio() {
+    if (!this.engine) {
+      this.engine = new Engine(new AudioContext());
+      this.engine.sync(this.song);
+    }
+    this.engine.ctx.resume();
+    return this.engine;
+  }
+
+  // Everything that sounds, sorted by time.
+  playlist() {
+    if (this.events) return this.events;
+    let out = [];
+    for (let t of this.song.tracks) {
+      let heard = new Set();
+      let plain = (t.notes || []).filter(n => t.type !== 'synth' || !this.arpFor(t, n));
+      for (let n of [...plain, ...(t.notes ? this.arpNotes(t) : [])]) {
+        let key = n.p + '@' + n.s;
+        if (heard.has(key)) continue;
+        heard.add(key);
+        out.push({ t, s: n.s, d: n.d, p: n.p, v: n.v });
+      }
+      for (let c of t.clips || []) out.push({ t, s: c.s, clip: c });
+    }
+    return (this.events = out.sort((a, b) => a.s - b.s));
+  }
+
+  schedule(engine, from, to, at) {
+    for (let e of this.playlist()) {
+      if (e.s < from) continue;
+      if (e.s >= to) break;
+      let time = at + (e.s - from) / this.rate;
+      if (!e.clip) engine.note(e.t, e.p, time, e.v, e.d / this.rate);
+      else this.startClip(engine, e, time, 0);
+    }
+  }
+
+  startClip(engine, e, time, offset) {
+    let buffer = this.media.get(e.clip.media)?.buffer;
+    if (buffer && offset < buffer.duration) engine.clip(e.t, buffer, time, offset);
+  }
+
+  // Clips already under way at a position we're jumping to.
+  joinClips(engine, u, time) {
+    for (let e of this.playlist()) if (e.clip && e.s < u) this.startClip(engine, e, time, (u - e.s) / this.rate);
+  }
+
+  start() {
+    let engine = this.audio(), { loop } = this.song;
+    if (loop.on && (this.pos >= loop.b || this.pos < loop.a)) this.pos = loop.a;
+    else if (!this.state.recording && this.pos >= this.end) this.pos = 0;
+    this.state.playing = true;
+    this.next = { u: this.pos, t: engine.ctx.currentTime + 0.08 };
+    this.marks = [{ ...this.next, rate: this.rate }];
+    this.joinClips(engine, this.next.u, this.next.t);
+    this.pump();
+    this.timer = setInterval(() => this.pump(), 25);
+    let frame = () => {
+      if (!this.state.playing) return;
+      this.follow();
+      this.raf = requestAnimationFrame(frame);
+    };
+    frame();
+  }
+
+  pump() {
+    let { engine, next, song } = this, now = engine.ctx.currentTime;
+    if (next.t < now - 0.5) next.t = now + 0.05;
+    while (next.t < now + 0.15) {
+      let loop = song.loop.on && song.loop.b > song.loop.a && next.u < song.loop.b ? song.loop : null;
+      let to = next.u + 0.03 * this.rate;
+      if (loop) to = Math.min(to, loop.b);
+      this.marks.push({ ...next, rate: this.rate });
+      this.schedule(engine, next.u, to, next.t);
+      next.t += (to - next.u) / this.rate;
+      next.u = to;
+      if (loop && to >= loop.b) {
+        engine.stopClips(next.t);
+        next.u = loop.a;
+        this.joinClips(engine, next.u, next.t);
+      }
+    }
+    while (this.marks.length > 1 && this.marks[1].t <= now) this.marks.shift();
+  }
+
+  follow() {
+    let now = this.engine.ctx.currentTime, m = this.marks[0];
+    for (let x of this.marks) if (x.t <= now) m = x;
+    this.pos = Math.max(0, m.u + Math.max(0, now - m.t) * m.rate);
+    if (!this.state.recording && !this.song.loop.on && this.pos >= this.end) {
+      this.halt();
+      this.pos = 0;
+      this.paint();
+      d.update();
+      return;
+    }
+    let { view } = this.state, b = Math.floor(this.pos / this.bar);
+    if (!this.dragging && (b === view.bar + view.bars || (b < view.bar && this.lastPos > this.pos))) {
+      this.reveal(this.pos);
+      this.refresh();
+      d.update();
+    } else this.paint();
+    this.lastPos = this.pos;
+  }
+
+  halt() {
+    if (!this.state.playing) return;
+    this.state.playing = false;
+    clearInterval(this.timer);
+    cancelAnimationFrame(this.raf);
+    this.engine.stopAll();
+    this.finishRecording();
+    this.paint();
+  }
+
+  seek(u) {
+    let was = this.state.playing && !this.state.recording;
+    this.pos = Math.max(0, u);
+    if (was) {
+      clearInterval(this.timer);
+      cancelAnimationFrame(this.raf);
+      this.engine.stopAll();
+      this.start();
+    }
+    this.paint();
+  }
+
+  audition(track, p, v = 80) {
+    if (this.state.playing || !track?.notes) return;
+    let e = this.audio();
+    e.note(track, p, e.ctx.currentTime + 0.005, v, 0.25);
+  }
+
+  /* Recording: notes from the computer keyboard, on-screen keys or MIDI, or sound from the microphone */
+
+  async record() {
+    let track = this.track;
+    if (!track || track.type === 'video') return this.say('Pick an instrument or audio track to record into.');
+    this.halt();
+    await this.soundsReady();
+    if (track.type === 'audio') {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (err) { return this.say('Allow microphone access to record sound.'); }
+      let at = this.pos, chunks = [], rec = new MediaRecorder(stream);
+      rec.ondataavailable = e => chunks.push(e.data);
+      rec.onstop = async () => {
+        for (let t of stream.getTracks()) t.stop();
+        await this.importFile(new File(chunks, `Take ${track.clips.length + 1}`, { type: rec.mimeType }), track.id, at);
+        d.update();
+      };
+      this.recorder = rec;
+    } else {
+      this.say('Recording. Play with the letter keys from A to P, the piano keys or a MIDI keyboard.');
+      this.listenToMidi();
+    }
+    this.state.recording = true;
+    this.start();
+    this.recorder?.start();
+  }
+
+  finishRecording() {
+    if (!this.state.recording) return;
+    for (let p of [...this.held.keys()]) this.noteOff(p);
+    this.state.recording = false;
+    this.recorder?.stop();
+    this.recorder = null;
+    this.commit();
+  }
+
+  held = new Map();
+
+  noteOn(p, v = 85) {
+    if (this.held.has(p) || !this.track?.notes) return;
+    let e = this.audio();
+    this.held.set(p, { voice: e.note(this.track, p, e.ctx.currentTime, v), u: this.pos, v, track: this.track.id });
+  }
+
+  noteOff(p) {
+    let h = this.held.get(p);
+    if (!h) return;
+    this.held.delete(p);
+    h.voice.release(this.engine.ctx.currentTime);
+    let track = this.song.tracks.find(t => t.id === h.track);
+    if (!this.state.recording || !track) return;
+    let s = Math.round(h.u / this.snap) * this.snap, len = this.pos - h.u;
+    G.add(this.song, track, { p, s, d: Math.max(this.snap, Math.round(len / this.snap) * this.snap), v: h.v });
+    this.refresh();
+    d.update();
+  }
+
+  async listenToMidi() {
+    if (this.midi || !navigator.requestMIDIAccess) return;
+    try { this.midi = await navigator.requestMIDIAccess(); } catch (err) { return; }
+    let wire = () => {
+      for (let input of this.midi.inputs.values()) {
+        input.onmidimessage = e => {
+          let [kind, p, v] = e.data;
+          if ((kind & 0xf0) === 0x90 && v) this.noteOn(p, Math.round((v / 127) * 100));
+          else if ((kind & 0xf0) === 0x80 || (kind & 0xf0) === 0x90) this.noteOff(p);
+        };
+      }
+    };
+    wire();
+    this.midi.onstatechange = wire;
+  }
+
+  /* Media */
+
+  clip() {
+    return this.track?.clips?.find(c => c.id === this.clipId);
+  }
+
+  async importFile(file, trackId, at) {
+    let kind = file.type.split('/')[0];
+    if (kind !== 'audio' && kind !== 'video') return this.say(`${file.name} isn't audio or video.`);
+    let id = crypto.randomUUID(), ready;
+    this.say(`Adding ${file.name}…`);
+    d.update();
+    try {
+      ready = await Media.prepare(file, this.audio().ctx);
+    } catch (err) {
+      console.error(err);
+      return this.say(`Couldn't open ${file.name}. ${err.message}.`);
+    }
+    if (!isFinite(ready.secs)) ready.secs = ready.buffer?.duration || 1;
+    this.media.set(id, ready);
+    let track = this.song.tracks.find(t => t.id === trackId && t.type === kind);
+    track ||= newTrack(this.song, kind, kind === 'audio' ? 'Audio' : 'Video');
+    let clip = { id: this.song.next++, media: id, name: file.name, s: Math.max(0, Math.round(at)), secs: ready.secs };
+    track.clips.push(clip);
+    this.state.trackId = track.id;
+    this.select([], null);
+    this.clipId = clip.id;
+    this.state.message = '';
+    this.commit();
+    try { await Media.save(id, file); } catch (err) { this.say(`${file.name} is too big to keep, so it'll be gone after a reload.`); }
+  }
+
+  async restoreMedia() {
+    for (let t of this.song.tracks) {
+      for (let c of t.clips || []) {
+        if (this.media.has(c.media)) continue;
+        try {
+          let blob = await Media.load(c.media);
+          if (blob) this.media.set(c.media, await Media.prepare(blob, (this.engine ||= new Engine(new AudioContext())).ctx));
+        } catch (err) { console.error('Could not restore', c.name, err); }
+      }
+    }
+    this.refresh();
+    d.update();
+  }
+
+  pick(accept) {
+    return new Promise(resolve => {
+      let input = Object.assign(document.createElement('input'), { type: 'file', accept });
+      input.onchange = () => resolve(input.files[0]);
+      input.click();
+    });
+  }
+
+  download(blob, name) {
+    let a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  /* Pointer work */
+
+  // Follows the pointer until it's released. move(ev) returns true if it changed anything.
+  drag(ev, move, up) {
+    document.activeElement?.blur?.();
+    let x0 = ev.clientX, y0 = ev.clientY, moved = false, last = null, queued = false;
+    this.dragging = true;
+    let run = () => {
+      queued = false;
+      if (last) { move?.(last); last = null; d.update(); }
+    };
+    let onMove = e => {
+      if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
+      moved = true;
+      last = e;
+      if (!queued) { queued = true; requestAnimationFrame(run); }
+    };
+    let onUp = e => {
+      removeEventListener('pointermove', onMove);
+      removeEventListener('pointerup', onUp);
+      removeEventListener('pointercancel', onUp);
+      run();
+      this.dragging = false;
+      up?.(moved, e);
+      d.update();
+    };
+    addEventListener('pointermove', onMove);
+    addEventListener('pointerup', onUp);
+    addEventListener('pointercancel', onUp);
+  }
+
+  // Re-applies an edit from the starting point on every move, so a drag is one edit.
+  redo(base, fn) {
+    this.state.song = JSON.parse(base);
+    fn(this.state.song);
+    this.refresh();
+  }
+
+  at(ev, id = 'notes') {
+    let r = document.getElementById(id).getBoundingClientRect();
+    return {
+      u: this.view0 + ((ev.clientX - r.left) / r.width) * this.viewLen,
+      p: this.state.view.top - Math.floor(((ev.clientY - r.top) / r.height) * ROWS),
+      px: r.width / this.viewLen, r,
+    };
+  }
+
+  hit(u, p) {
+    let under = this.track.notes.filter(n => n.p === p && n.s <= u && u < n.s + n.d);
+    return under.find(n => this.sel.has(n.id)) || under.at(-1);
+  }
+
+  dragNotes(ev, pitch = true) {
+    let base = JSON.stringify(this.song), from = this.at(ev), sel = new Set(this.sel), was = '', key = this.song.key;
+    let lead = this.song.tracks.flatMap(t => t.notes || []).find(n => sel.has(n.id));
+    this.drag(ev, e => {
+      let now = this.at(e), du = Math.round((now.u - from.u) / this.snap) * this.snap, dp = pitch ? now.p - from.p : 0;
+      if (was === du + ',' + dp) return;
+      let pitchChanged = was.split(',')[1] !== String(dp);
+      was = du + ',' + dp;
+      this.redo(base, song => {
+        G.moveInTime(song, sel, du);
+        if (dp) G.transpose(song, sel, p => this.state.scaleOnly && this.track.type === 'synth' ? this.scaleShift(p, dp, key) : p + dp);
+      });
+      if (dp && pitchChanged && lead) this.audition(this.track, lead.p + dp);
+    }, moved => { if (moved) this.commit(); });
+  }
+
+  // Moves by about dp semitones, landing in the key if it started there.
+  scaleShift(p, dp, key) {
+    return M.inScale(p, key) ? M.snapToScale(p + dp, key) : p + dp;
+  }
+
+  dragLength(ev, base, sel) {
+    let from = this.at(ev), was = 0;
+    this.drag(ev, e => {
+      let dd = Math.round((this.at(e).u - from.u) / this.snap) * this.snap;
+      if (dd === was) return;
+      was = dd;
+      this.redo(base, song => G.resize(song, sel, dd));
+    }, () => this.commit());
+  }
+
+  drawAt(ev, from) {
+    let track = this.track, { key } = this.song;
+    let p = this.state.scaleOnly && track.type === 'synth' ? M.snapToScale(from.p, key) : from.p;
+    let s = Math.max(0, Math.floor(from.u / this.snap) * this.snap);
+    let n = G.add(this.song, track, { p, s, d: this.snap }, this.focus);
+    this.sel = new Set([n.id]);
+    if (this.focus && !n.m.length) this.focus = null;
+    this.audition(track, p);
+    this.refresh();
+    return n;
+  }
+
+  // Runs an edit on the selected notes, then saves.
+  edit(fn) {
+    if (!this.sel.size) return;
+    fn(this.song, this.sel);
+    this.commit();
+  }
+
+  copySelected() {
+    let ns = this.track?.notes?.filter(n => this.sel.has(n.id)) || [];
+    if (!ns.length) return false;
+    let s0 = Math.min(...ns.map(n => n.s));
+    this.clipboard = ns.map(({ p, s, d, v }) => ({ p, s: s - s0, d, v }));
+    return true;
+  }
+
+  pasteAt(u) {
+    if (!this.clipboard || !this.track?.notes) return;
+    let ns = this.clipboard.map(n => G.add(this.song, this.track, { ...n, s: n.s + u }));
+    this.select(ns.map(n => n.id), null);
+    this.reveal(u);
+    this.commit();
+  }
+
+  playheadSnapped() {
+    return Math.round(this.pos / this.snap) * this.snap;
+  }
+
+  onKey = ev => {
+    if (ev.target.closest?.('input:not([type=checkbox]), select, textarea, dialog')) return;
+    let a = this.actions, k = ev.key.toLowerCase(), mod = ev.ctrlKey || ev.metaKey;
+    let run = (name, ...args) => { ev.preventDefault(); post('app.' + name, ...args); };
+    if (this.state.recording && !mod && PIANO_KEYS.includes(k) && this.track?.notes) {
+      ev.preventDefault();
+      if (!ev.repeat) this.noteOn(this.pianoPitch(k));
+      return;
+    }
+    if (mod) {
+      let map = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', a: 'selectAll', g: 'group', y: 'redo', z: ev.shiftKey ? 'redo' : 'undo' };
+      if (map[k]) run(map[k]);
+      return;
+    }
+    if (ev.altKey) return;
+    if (k === 'enter' && ev.target.closest?.('button')) return;
+    if (k === ' ' && ev.target.matches?.('input:focus-visible')) return;
+    if (k === ' ') return run('togglePlay');
+    if (ev.target.closest?.('[role=slider]') && k.startsWith('arrow')) return;
+    let moves = { arrowleft: ['nudge', -1], arrowright: ['nudge', 1], arrowup: ['transpose', ev.shiftKey ? 12 : 1], arrowdown: ['transpose', ev.shiftKey ? -12 : -1] };
+    if (moves[k]) return run(...moves[k]);
+    let map = { delete: ['remove'], backspace: ['remove'], escape: ['clear'], home: ['toStart'], r: ['reverse'], a: ['arpeggiate'], v: ['setTool', 'select'], d: ['setTool', 'draw'], e: ['setTool', 'erase'] };
+    if (map[k]) run(...map[k]);
+  };
+
+  onKeyUp = ev => {
+    let k = ev.key.toLowerCase();
+    if (PIANO_KEYS.includes(k)) this.noteOff(this.pianoPitch(k));
+  };
+
+  pianoPitch(k) {
+    return (this.track?.type === 'drums' ? 36 : 60) + PIANO_KEYS.indexOf(k);
+  }
+
+  onOutside = ev => {
+    if (!this.state.menu || ev.target.closest?.('.menu')) return;
+    this.state.menu = '';
+    d.update();
+  };
+
+  actions = {
+    init: () => {
+      addEventListener('keydown', this.onKey);
+      addEventListener('keyup', this.onKeyUp);
+      addEventListener('pointerdown', this.onOutside);
+      // Not passive, so scrolling the notes doesn't scroll the page.
+      document.getElementById('notes')?.addEventListener('wheel', ev => { ev.preventDefault(); post('app.wheel', ev); }, { passive: false });
+      this.refresh();
+      if (this.song.tracks.some(t => t.clips?.length)) this.restoreMedia();
+    },
+
+    quit: () => {
+      removeEventListener('keydown', this.onKey);
+      removeEventListener('keyup', this.onKeyUp);
+      removeEventListener('pointerdown', this.onOutside);
+      this.halt();
+    },
+
+    // For bound fields: lets the binding store its new value first.
+    commit: async () => { await new Promise(r => setTimeout(r)); this.commit(); },
+    refresh: () => this.refresh(),
+    undo: () => this.travel(this.undos, this.redos),
+    redo: () => this.travel(this.redos, this.undos),
+    setTool: t => { this.state.tool = t; },
+    toggleMenu: m => { this.state.menu = this.state.menu === m ? '' : m; },
+
+    /* Transport */
+
+    togglePlay: async () => {
+      if (this.state.playing) return this.halt();
+      if (this.state.loading) return;
+      this.state.loading = true;
+      await this.soundsReady();
+      this.state.loading = false;
+      if (!this.state.playing) this.start();
+    },
+    stop: () => { let was = this.state.playing; this.halt(); if (!was) this.seek(0); },
+    toStart: () => { this.seek(0); this.reveal(0); this.refresh(); },
+    record: () => (this.state.recording ? this.halt() : this.record()),
+
+    toggleLoop: () => {
+      let { loop } = this.song, ns = this.track?.notes?.filter(n => this.sel.has(n.id)) || [], b = this.bar;
+      loop.on = !loop.on;
+      if (loop.on) {
+        loop.a = ns.length ? Math.floor(Math.min(...ns.map(n => n.s)) / b) * b : 0;
+        loop.b = ns.length ? Math.ceil(Math.max(...ns.map(n => n.s + n.d)) / b) * b : this.end;
+      }
+      this.commit();
+    },
+
+    /* Song files */
+
+    newSong: () => {
+      this.halt();
+      this.state.menu = '';
+      this.pos = 0;
+      this.state.view.bar = 0;
+      this.select([], null);
+      this.state.song = blank();
+      this.state.trackId = this.song.tracks[0].id;
+      this.frame();
+      this.commit();
+      this.say('Started a new song. Undo brings the last one back.');
+    },
+
+    saveFile: () => {
+      this.state.menu = '';
+      this.download(new Blob([JSON.stringify(this.song)], { type: 'application/json' }), `${this.song.name || 'Song'}.sin.json`);
+    },
+
+    openFile: async () => {
+      this.state.menu = '';
+      let file = await this.pick('.json');
+      let song;
+      try { song = JSON.parse(await file.text()); } catch (err) { /* handled below */ }
+      if (!Array.isArray(song?.tracks) || !Array.isArray(song.groups) || !song.key) return this.say(`${file.name} isn't a Sin song.`);
+      this.halt();
+      this.pos = 0;
+      this.state.view.bar = 0;
+      this.state.song = upgrade(song);
+      this.state.trackId = song.tracks[0]?.id;
+      this.select([], null);
+      this.frame();
+      this.commit();
+      this.restoreMedia();
+    },
+
+    exportWav: async () => {
+      this.state.menu = '';
+      await this.soundsReady();
+      this.say('Exporting…');
+      d.update();
+      let len = this.end / this.rate + 2.5;
+      let ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), engine = new Engine(ctx);
+      let solo = this.song.tracks.some(t => t.solo);
+      engine.sync(this.song);
+      for (let t of this.song.tracks) engine.bus(t.id).in.gain.value = t.mute || (solo && !t.solo) ? 0 : t.vol ** 2 * 1.4;
+      this.schedule(engine, 0, Infinity, 0.05);
+      this.download(wav(await ctx.startRendering()), `${this.song.name || 'Song'}.wav`);
+      this.say('Exported. Check your downloads.');
+    },
+
+    /* Tracks */
+
+    selectTrack: id => {
+      if (id === this.state.trackId) return;
+      this.state.trackId = id;
+      this.select([], null);
+      this.frame();
+      this.refresh();
+    },
+
+    addTrack: async type => {
+      this.state.menu = '';
+      let names = { synth: 'Synth', drums: 'Drums', audio: 'Audio', video: 'Video' };
+      let t = newTrack(this.song, type, names[type]);
+      this.state.trackId = t.id;
+      this.select([], null);
+      this.frame();
+      this.commit();
+    },
+
+    removeTrack: () => {
+      this.song.tracks = this.song.tracks.filter(t => t !== this.track);
+      this.state.trackId = this.song.tracks[0]?.id;
+      this.select([], null);
+      G.prune(this.song);
+      this.frame();
+      this.commit();
+    },
+
+    toggleMute: id => { let t = this.song.tracks.find(t => t.id === id); t.mute = !t.mute; this.commit(); },
+    toggleSolo: id => { let t = this.song.tracks.find(t => t.id === id); t.solo = !t.solo; this.commit(); },
+
+    importMedia: async id => {
+      let track = this.song.tracks.find(t => t.id === id);
+      let file = await this.pick(track.type + '/*');
+      if (file) await this.importFile(file, id, this.playheadSnapped());
+    },
+
+    drop: async (ev, id) => {
+      ev.preventDefault();
+      let files = [...ev.dataTransfer.files], u = this.arrAt(ev);
+      for (let f of files) await this.importFile(f, id, Math.round(u / this.snap) * this.snap);
+    },
+
+    arrDown: ev => {
+      let go = e => {
+        this.seek(Math.round(this.arrAt(e) / this.snap) * this.snap);
+        this.state.view.bar = clamp(Math.floor(this.pos / this.bar / this.state.view.bars) * this.state.view.bars, 0, 999);
+        this.refresh();
+      };
+      go(ev);
+      this.drag(ev, go);
+    },
+
+    laneDown: (ev, id) => {
+      this.actions.selectTrack(id);
+      let u = this.arrAt(ev), track = this.track, base = JSON.stringify(this.song), was = 0;
+      let clip = track.clips?.find(c => c.s <= u && u < c.s + c.secs * this.rate);
+      let copy = track.notes && G.copies(this.song).filter(c => c.track === id && c.s <= u && u < c.e);
+      if (copy?.length) {
+        // Overlapping copies are drawn in rows, so pick the one nearest the pointer.
+        let r = ev.target.closest('.lane')?.getBoundingClientRect(), groups = [...new Set(G.copies(this.song).filter(c => c.track === id).map(c => c.g))];
+        let row = r ? ((ev.clientY - r.top - 6) / 24) * Math.max(3, groups.length) : 0;
+        copy = copy.sort((a, b) => Math.abs(groups.indexOf(a.g) + 0.5 - row) - Math.abs(groups.indexOf(b.g) + 0.5 - row))[0];
+      } else copy = null;
+      if (clip) {
+        this.select([], null);
+        this.clipId = clip.id;
+      } else if (copy) this.selectCopy(copy);
+      else {
+        this.select([], null);
+        if (track.notes) this.reveal(u);
+      }
+      this.refresh();
+      if (!clip && !copy) return;
+      let sel = new Set(this.sel);
+      this.drag(ev, e => {
+        let du = Math.round((this.arrAt(e) - u) / this.snap) * this.snap;
+        if (du === was) return;
+        was = du;
+        this.redo(base, song => {
+          if (clip) {
+            let c = song.tracks.flatMap(t => t.clips || []).find(c => c.id === clip.id);
+            c.s = Math.max(0, c.s + du);
+          } else G.moveInTime(song, sel, du);
+        });
+      }, moved => { if (moved) this.commit(); });
+    },
+
+    /* Note editor */
+
+    notesDown: ev => {
+      if (ev.button) return;
+      let from = this.at(ev), n = this.hit(from.u, from.p), { tool } = this.state;
+      if (tool === 'erase') {
+        let rub = e => {
+          let x = this.at(e), n = this.hit(x.u, x.p);
+          if (n) { G.remove(this.song, new Set([n.id])); this.refresh(); }
+        };
+        rub(ev);
+        this.drag(ev, rub, () => this.commit());
+        return;
+      }
+      if (n) {
+        if (ev.shiftKey) {
+          this.sel.has(n.id) ? this.sel.delete(n.id) : this.sel.add(n.id);
+          this.select(this.sel);
+          this.refresh();
+          return;
+        }
+        let already = this.sel.has(n.id);
+        if (!already) this.select([n.id]);
+        this.audition(this.track, n.p, n.v);
+        this.refresh();
+        if (n.d * from.px > 14 && (n.s + n.d - from.u) * from.px < 6) this.dragLength(ev, JSON.stringify(this.song), new Set(this.sel));
+        else this.dragNotes(ev);
+        return;
+      }
+      if (tool === 'draw') {
+        let made = this.drawAt(ev, from);
+        this.dragLength(ev, JSON.stringify(this.song), new Set([made.id]));
+        return;
+      }
+      let box = document.getElementById('marquee'), keep = ev.shiftKey ? [...this.sel] : [];
+      this.drag(ev, e => {
+        let l = clamp(Math.min(ev.clientX, e.clientX) - from.r.left, 0, from.r.width), r = clamp(Math.max(ev.clientX, e.clientX) - from.r.left, 0, from.r.width);
+        let t = clamp(Math.min(ev.clientY, e.clientY) - from.r.top, 0, from.r.height), b = clamp(Math.max(ev.clientY, e.clientY) - from.r.top, 0, from.r.height);
+        Object.assign(box.style, { display: 'block', left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px' });
+        let to = this.at(e), [u0, u1] = [from.u, to.u].sort((a, b) => a - b), [p0, p1] = [from.p, to.p].sort((a, b) => a - b);
+        this.select([...keep, ...this.track.notes.filter(n => n.s < u1 && n.s + n.d > u0 && n.p >= p0 && n.p <= p1).map(n => n.id)]);
+        this.refresh();
+      }, moved => {
+        box.style.display = 'none';
+        if (!moved) { this.select(keep, keep.length ? undefined : null); this.refresh(); }
+      });
+    },
+
+    notesDouble: ev => {
+      let from = this.at(ev);
+      if (this.state.tool !== 'select' || this.hit(from.u, from.p)) return;
+      this.drawAt(ev, from);
+      this.commit();
+    },
+
+    chipDown: ev => this.dragNotes(ev),
+
+    copyDown: (ev, key) => {
+      let c = G.copies(this.song).find(c => c.key === key);
+      this.selectCopy(c);
+      this.refresh();
+      this.dragNotes(ev, false);
+    },
+
+    rulerDown: ev => {
+      let from = this.at(ev).u, grid = this.snap * 2;
+      this.drag(ev, e => {
+        let [a, b] = [from, this.at(e).u].sort((a, b) => a - b);
+        a = Math.floor(a / grid) * grid;
+        b = Math.ceil(b / grid) * grid;
+        this.select(this.track.notes.filter(n => n.s >= a && n.s < b).map(n => n.id));
+        this.refresh();
+      }, moved => { if (!moved) this.seek(Math.max(0, Math.round(from / this.snap) * this.snap)); });
+    },
+
+    velDown: ev => {
+      let x = this.at(ev, 'vels'), near = this.track.notes.map(n => ({ n, dist: Math.abs((n.s - x.u) * x.px + 3) })).filter(o => o.dist < 9).sort((a, b) => a.dist - b.dist);
+      if (!near.length) return;
+      let s = near[0].n.s, group = near.filter(o => o.n.s === s).map(o => o.n);
+      if (!group.some(n => this.sel.has(n.id))) this.select(group.map(n => n.id));
+      let set = e => {
+        let r = x.r;
+        G.setVelocity(this.song, this.sel, clamp(Math.round((1 - (e.clientY - r.top) / r.height) * 100), 5, 100));
+        this.refresh();
+      };
+      set(ev);
+      this.drag(ev, set, () => this.commit());
+    },
+
+    keyDown: (ev, p) => {
+      this.noteOn(p);
+      addEventListener('pointerup', () => this.noteOff(p), { once: true });
+    },
+
+    wheel: ev => {
+      let { view } = this.state;
+      this.wheelX = (this.wheelX || 0) + (ev.shiftKey ? ev.deltaY || ev.deltaX : ev.deltaX);
+      this.wheelY = (this.wheelY || 0) + (ev.shiftKey ? 0 : ev.deltaY);
+      let sx = Math.trunc(this.wheelX / 60), sy = Math.trunc(this.wheelY / 40);
+      this.wheelX -= sx * 60;
+      this.wheelY -= sy * 40;
+      if (ev.ctrlKey || ev.metaKey) { if (sy) this.actions.zoom(sy > 0 ? 2 : 0.5); return; }
+      if (!sx && !sy) return;
+      view.bar = clamp(view.bar + sx, 0, 999);
+      view.top = clamp(view.top - sy, ROWS + 11, 119);
+      this.refresh();
+    },
+
+    zoom: f => {
+      let { view } = this.state;
+      view.bars = clamp(view.bars * f, 2, 16);
+      this.refresh();
+    },
+
+    scroll: n => {
+      this.state.view.bar = clamp(this.state.view.bar + n, 0, 999);
+      this.refresh();
+    },
+
+    /* Editing notes */
+
+    clear: () => { this.select([], null); this.state.menu = ''; this.refresh(); },
+    selectAll: () => { this.select((this.track?.notes || []).map(n => n.id), null); this.refresh(); },
+    copy: () => { if (this.copySelected()) this.say(`Copied ${plural(this.clipboard.length, 'note')}.`); },
+    cut: () => { if (this.copySelected()) this.edit(G.remove); },
+    paste: () => this.pasteAt(this.playheadSnapped()),
+
+    duplicate: () => {
+      let ns = this.track?.notes?.filter(n => this.sel.has(n.id)) || [], old = this.clipboard;
+      if (!this.copySelected()) return;
+      let a = Math.min(...ns.map(n => n.s)), b = Math.max(...ns.map(n => n.s + n.d));
+      this.pasteAt(a + Math.ceil((b - a) / BEAT) * BEAT);
+      this.clipboard = old;
+    },
+
+    remove: () => {
+      let clip = this.clip();
+      if (clip) {
+        this.track.clips = this.track.clips.filter(c => c !== clip);
+        this.clipId = null;
+        return this.commit();
+      }
+      this.edit(G.remove);
+    },
+
+    nudge: (dir, bar) => {
+      let du = dir * (bar ? this.bar : this.snap), clip = this.clip();
+      if (clip) {
+        clip.s = Math.max(0, clip.s + du);
+        return this.commit();
+      }
+      this.edit((song, sel) => G.moveInTime(song, sel, du));
+    },
+
+    transpose: n => {
+      let inKey = this.state.stayInKey && this.track?.type === 'synth' && Math.abs(n) < 12, { key } = this.song;
+      this.edit((song, sel) => G.transpose(song, sel, p => (inKey ? M.stepInScale(p, key, n) : p + n)));
+      let first = this.track?.notes?.find(x => this.sel.has(x.id));
+      if (first) this.audition(this.track, first.p);
+    },
+
+    reverse: () => this.edit(G.reverse),
+
+    // Turns the arpeggiator on or off for the selected group. Loose notes become a group first.
+    arpeggiate: () => {
+      if (this.track?.type !== 'synth') return this.say('Arpeggios work on synth tracks.');
+      if (!this.sel.size) return this.say('Select some notes to arpeggiate.');
+      if (!this.focus) this.select(this.sel, G.group(this.song, this.sel));
+      let g = this.song.groups.find(g => g.id === this.focus.g);
+      g.arp.on = !g.arp.on;
+      this.state.arpScope = g.name;
+      this.commit();
+    },
+
+    /* Groups */
+
+    group: () => {
+      if (!this.sel.size) return this.say('Select some notes to group.');
+      this.select(this.sel, G.group(this.song, this.sel));
+      this.commit();
+    },
+
+    goToCopy: key => {
+      let c = G.copies(this.song).find(c => c.key === key);
+      if (c) this.selectCopy(c);
+      this.refresh();
+    },
+
+    goToGroup: id => {
+      let c = G.copies(this.song, id)[0];
+      if (c) this.selectCopy(c);
+      this.refresh();
+    },
+
+    placeCopy: () => {
+      if (!this.focus) return;
+      let from = G.copies(this.song, this.focus.g).find(c => c.c === this.focus.c);
+      let made = G.placeCopy(this.song, this.focus, this.song.tracks.find(t => t.id === from.track), this.playheadSnapped());
+      this.selectCopy(G.copies(this.song, made.g).find(c => c.c === made.c));
+      this.commit();
+    },
+
+    forkGroup: () => {
+      if (!this.focus) return;
+      let made = G.fork(this.song, this.focus);
+      let c = G.copies(this.song, made.g)[0];
+      this.select(c.notes.map(n => n.id), made);
+      this.commit();
+    },
+
+    ungroup: () => {
+      if (!this.focus) return;
+      G.ungroup(this.song, this.focus);
+      this.select(this.sel);
+      this.commit();
+    },
+
+    renameGroup: () => {
+      let g = this.state.v.group;
+      if (!g) return;
+      let others = { groups: this.song.groups.filter(x => x !== g) };
+      g.name = G.uniqueName(others, g.name.trim() || 'Group');
+      this.state.arpScope = g.name;
+      this.commit();
+    },
+
+    /* Sound */
+
+    toggleSounds: () => {
+      if (this.state.menu === 'sounds') { this.state.menu = ''; return; }
+      this.state.menu = 'sounds';
+      this.state.soundQuery = '';
+      return this.showFont(this.track.inst?.font || SoundFont.all()[0].id);
+    },
+
+    // Picking the built-in sound applies at once. Picking a font just lists its instruments.
+    pickFont: id => {
+      if (!id && this.track?.inst) {
+        delete this.track.inst;
+        this.commit();
+      }
+      return this.showFont(id);
+    },
+
+    searchSounds: async () => { await new Promise(r => setTimeout(r)); this.refresh(); },
+
+    pickSound: async (bank, prog) => {
+      let track = this.track, font = SoundFont.find(this.state.fontId), x = font.presets.find(x => x.bank === bank && x.prog === prog);
+      let { tune, cut, a, r } = track.inst || {};
+      let inst = newInst(font.id, font.name, bank, prog, x.name);
+      track.inst = track.inst ? { ...inst, tune, cut, a, r } : inst;
+      this.commit();
+      await this.loadSounds(true);
+      if (this.track?.inst?.prog === prog && this.track.inst.bank === bank) this.audition(this.track, track.type === 'drums' ? 38 : 60);
+    },
+
+    addFont: async () => {
+      let file = await this.pick('.sf2,.sf3');
+      if (!file) return;
+      this.say(`Adding ${file.name}…`);
+      d.update();
+      try {
+        let { font, kept } = await SoundFont.add(file);
+        this.say(kept ? `Added ${font.name}.` : `${font.name} is too big to keep, so it'll be gone after a reload.`);
+        if (this.track?.notes) this.state.menu = 'sounds';
+        this.badSounds.clear();
+        await this.showFont(font.id);
+      } catch (err) { this.say(`Couldn't add ${file.name}. ${err.message}.`); }
+    },
+
+    setSynth: (id, value) => { this.track.synth[id] = value; this.commit(); },
+    setArpScope: i => { this.state.arpScope = this.state.v.scopes[i]; this.refresh(); },
+    setArpMode: m => { this.arp().mode = m; this.commit(); },
+
+    knobDown: (ev, dev, id) => {
+      let k = KNOBS[dev].find(k => k.id === id), target = this.knobTarget(dev), x0 = k.to(target[id]);
+      this.drag(ev, e => {
+        target[id] = k.from(clamp(x0 + (ev.clientY - e.clientY) / 160, 0, 1));
+        this.refresh();
+      }, () => this.commit());
+    },
+
+    knobKey: (ev, dev, id) => {
+      let dir = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[ev.key];
+      if (!dir) return;
+      ev.preventDefault();
+      let k = KNOBS[dev].find(k => k.id === id), target = this.knobTarget(dev), was = target[id];
+      for (let step = 0.02; step <= 1 && target[id] === was; step += 0.02) target[id] = k.from(clamp(k.to(was) + dir * step, 0, 1));
+      this.commit();
+    },
+
+    knobReset: (dev, id) => {
+      this.knobTarget(dev)[id] = KNOBS[dev].find(k => k.id === id).def;
+      this.commit();
+    },
+  };
+
+  arrAt(ev) {
+    let r = document.getElementById('arrlane').getBoundingClientRect();
+    return clamp((ev.clientX - r.left) / r.width, 0, 1) * this.arrLen;
+  }
+}
