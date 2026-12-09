@@ -58,6 +58,19 @@ Switch the arpeggiator on for one group or a whole track, and held chords play a
 
 **Your chords stay chords.** The pattern is made during playback, so you can change its speed, reshape the harmony under it or switch it off, and the notes you wrote are still there. A faint preview shows what will sound.
 
+### Mono and glide: notes that join
+
+Switch **Mono** on in an instrument's rack, and the track plays one note at a time, the way a voice, a flute or an ocarina does. When a note starts as the last one ends, it's slurred to, the way a player connects notes:
+
+- **If both notes come from the same recording,** the sounding note just changes pitch. Nothing new starts, so nothing can click.
+- **If they come from different recordings** (some instruments are recorded separately every few notes), the old note fades out as the new one fades in, and the new note skips its attack.
+
+Either way, the tiny gap you'd otherwise hear at every note, where one sample stops and the next is still fading in, is gone.
+
+**Glide** adds a slide in pitch from each note into the next. A few tens of milliseconds sounds like a singer connecting notes; much faster than that, the slide can sound like a little snap at the start of each note.
+
+**To write a slur,** make the notes touch, or overlap them a little. A gap between them still sounds as a breath.
+
 ### Writing and editing notes
 
 | Feature | What it does for you |
@@ -91,6 +104,7 @@ Switch the arpeggiator on for one group or a whole track, and held chords play a
 |---|---|
 | **Arrangement view** | The whole song on one screen. Drag copies and clips to restructure it. |
 | **Looping** | Loop the selection or the whole song and edit while it plays. Changes come in live. |
+| **Letter-key piano** | Three rows of letter keys play the song's scale, so every note fits the key. Hold Shift as you play to write the notes at the playhead. |
 | **Note recording** | Play the letter keys, the on-screen piano or a MIDI keyboard. Takes snap to the grid, so rough timing is fine. |
 | **Microphone recording** | Catch a vocal or a hummed idea on an audio track, in place. |
 | **Audio clips** | Drop in a file and it lines up with the beat, with its waveform showing. |
@@ -232,14 +246,26 @@ On a Mac, use Cmd for Ctrl.
 |---|---|---|---|
 | Space | Play or pause | Ctrl+Z | Undo |
 | Home | Back to start | Ctrl+Shift+Z, Ctrl+Y | Redo |
-| V / D / E | Select / draw / erase | Ctrl+C / X / V | Copy / cut / paste |
-| R | Reverse | Ctrl+D | Duplicate |
-| A | Arpeggiate | Ctrl+G | Group |
-| ← → | Nudge in time | Ctrl+A | Select the track's notes |
-| ↑ ↓ | Transpose a step | Delete | Delete the selection |
-| Shift+↑ ↓ | Transpose an octave | Esc | Clear the selection |
+| 1 / 2 / 3 | Select / draw / erase | Ctrl+C / X / V | Copy / cut / paste |
+| ← → | Nudge in time | Ctrl+D | Duplicate |
+| Ctrl+↑ ↓ | Transpose a step | Ctrl+G | Group |
+| Ctrl+Shift+↑ ↓ | Transpose an octave | Ctrl+A | Select the track's notes |
+| Esc | Clear the selection | Delete | Delete the selection |
 
-While you're recording notes, the keys A to P are a piano.
+### The letter-key piano
+
+The letter keys play the selected track, in the song's key and scale:
+
+| Keys | Play |
+|---|---|
+| A S D F **G** H J K | The scale around middle C, which is on G |
+| Q W E R **T** Y U I | The same, an octave up |
+| Z X C V **B** N M , | The same, an octave down |
+| ↑ ↓ | Move all three rows an octave |
+
+The **Keyboard** display at the top shows the note G plays. If the key leaves out C, G plays the next note up. On a drum track, A to K play the kit from the kick up, and Q plays the crash.
+
+**Hold Shift as you play to write notes.** When the song is stopped, the playhead starts at the nearest grid line and runs at the song's tempo while you hold the keys. Each note starts and ends on the Snap grid, rounded to the nearest line, and lasts at least one grid step. After you let go, the playhead waits where your notes end, so the next Shift note follows on. Hold several keys for a chord. One Ctrl+Z undoes everything you wrote before letting go. While the song plays, Shift writes at the playing position.
 
 ## Good to know
 

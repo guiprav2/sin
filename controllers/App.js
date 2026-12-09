@@ -11,7 +11,13 @@ let ROWS = 20;
 let SNAPS = { '1/4': 8, '1/8': 4, '1/16': 2, Off: 1 };
 let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
 let DRUMS = { 36: 'Kick', 38: 'Snare', 39: 'Clap', 41: 'Tom', 42: 'Hat', 45: 'Tom', 46: 'Open', 48: 'Tom', 49: 'Crash' };
-let PIANO_KEYS = 'awsedftgyhujkolp';
+// The computer keyboard as a piano: three rows of eight keys, each walking the song's scale. G plays middle C (or the
+// note of the key just above it); T and B play it an octave up and down. Up and Down move all three rows an octave.
+let KEY_ROWS = [
+  ['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN', 'KeyM', 'Comma'],
+  ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK'],
+  ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'],
+];
 let STORAGE = 'sin.song';
 
 let clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -49,6 +55,8 @@ let KNOBS = {
     { id: 'a', label: 'Attack', ...log(0.002, 3), fmt: v => (v <= 0.002 ? 'Natural' : secs.fmt(v)), def: 0.002 },
     { id: 'r', label: 'Release', ...log(0.1, 10), fmt: v => `× ${v < 1 ? v.toFixed(1) : +v.toFixed(1)}`, def: 1 },
   ],
+  // Mono's glide: how long a note takes to slide from the last note's pitch to its own. Finer near zero.
+  mono: [{ id: 'glide', label: 'Glide', to: v => Math.sqrt((v || 0) / 0.5), from: x => +(x * x * 0.5).toFixed(3), fmt: v => (v ? Math.round(v * 1000) + ' ms' : 'Off'), def: 0 }],
   out: [{ id: 'vol', label: 'Volume', ...unit, def: 0.8 }, { id: 'dly', label: 'Delay', ...unit, def: 0 }, { id: 'rev', label: 'Reverb', ...unit, def: 0.1 }],
 };
 
@@ -81,7 +89,7 @@ export default class App {
   // Everything the page shows that has to be worked out from the song lives in state.app.v (see refresh).
   state = {
     song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
-    playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
+    keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     view: { bar: 0, bars: 8, top: 76 }, v: {},
   };
 
@@ -229,6 +237,10 @@ export default class App {
   refresh() {
     let { state, song, track, bar } = this;
     this.events = null;
+    // Note ids only grow, so ids past the last refresh's are notes just added.
+    let fresh = this.seenId != null && song.next > this.seenId ? (track?.notes || []).filter(n => n.id >= this.seenId) : [];
+    this.seenId = song.next;
+    if (fresh.length) this.showNotes(fresh);
     let notes = track?.notes || [], alive = new Set(G.allNotes(song).map(n => n.id));
     for (let id of this.sel) if (!alive.has(id)) this.sel.delete(id);
     let all = G.copies(song), focused = this.focus && all.find(c => c.g === this.focus.g && c.c === this.focus.c);
@@ -294,6 +306,7 @@ export default class App {
       }
       return this.vm('bar' + i, { n: state.view.bar + i + 1, chord: M.detectChord(sounding, song.key) || ' ' });
     });
+    v.keysRef = track?.type === 'drums' ? 'Drum kit' : 'G = ' + M.noteName(this.keysRef());
     v.beats = Array.from({ length: Math.min(128, (state.view.bars * bar) / (state.view.bars > 8 ? 8 : 4)) }, (_, i) =>
       this.vm('beat' + i, { cls: (i * (state.view.bars > 8 ? 8 : 4)) % bar === 0 ? 'border-white/20' : 'border-white/5' }));
 
@@ -422,7 +435,7 @@ export default class App {
   }
 
   knobTarget(dev) {
-    return dev === 'arp' ? this.arp() : dev === 'out' ? this.track : dev === 'inst' ? this.track?.inst : this.track?.synth;
+    return dev === 'arp' ? this.arp() : dev === 'out' || dev === 'mono' ? this.track : dev === 'inst' ? this.track?.inst : this.track?.synth;
   }
 
   refreshRack(v) {
@@ -437,6 +450,7 @@ export default class App {
     if (!v.scopes.includes(state.arpScope)) state.arpScope = 'Whole track';
     v.scopeList = v.scopes.map((name, i) => this.vm('scope' + i, { name }));
     v.arp = v.synth ? this.arp() : null;
+    v.legato = v.synth ? track : null;
     // Options are rendered after the select, so pick the current one once they're there.
     requestAnimationFrame(() => {
       let el = document.getElementById('arpScope');
@@ -599,6 +613,7 @@ export default class App {
   }
 
   start() {
+    this.stopStepping();
     let engine = this.audio(), { loop } = this.song;
     if (loop.on && (this.pos >= loop.b || this.pos < loop.a)) this.pos = loop.a;
     else if (!this.state.recording && this.pos >= this.end) this.pos = 0;
@@ -705,7 +720,7 @@ export default class App {
       };
       this.recorder = rec;
     } else {
-      this.say('Recording. Play with the letter keys from A to P, the piano keys or a MIDI keyboard.');
+      this.say('Recording. Play with the letter keys from Z to K, the piano keys or a MIDI keyboard.');
       this.listenToMidi();
     }
     this.state.recording = true;
@@ -724,10 +739,12 @@ export default class App {
 
   held = new Map();
 
-  noteOn(p, v = 85) {
+  // place: write the note when it's let go, even when not recording (Shift + a letter key).
+  noteOn(p, v = 85, place = false) {
     if (this.held.has(p) || !this.track?.notes) return;
     let e = this.audio();
-    this.held.set(p, { voice: e.note(this.track, p, e.ctx.currentTime, v), u: this.pos, v, track: this.track.id });
+    if (this.track.inst && !SoundFont.ready(this.track.inst)) this.soundsReady();
+    this.held.set(p, { voice: e.note(this.track, p, e.ctx.currentTime, v), u: this.pos, v, track: this.track.id, place });
   }
 
   noteOff(p) {
@@ -736,11 +753,111 @@ export default class App {
     this.held.delete(p);
     h.voice.release(this.engine.ctx.currentTime);
     let track = this.song.tracks.find(t => t.id === h.track);
-    if (!this.state.recording || !track) return;
-    let s = Math.round(h.u / this.snap) * this.snap, len = this.pos - h.u;
-    G.add(this.song, track, { p, s, d: Math.max(this.snap, Math.round(len / this.snap) * this.snap), v: h.v });
+    if (!track || !(this.state.recording || h.place)) return;
+    let s = Math.round(h.u / this.snap) * this.snap, end = Math.round(this.pos / this.snap) * this.snap, len = Math.max(this.snap, end - s);
+    G.add(this.song, track, { p, s, d: len, v: h.v });
+    if (h.place) {
+      this.placedEnd = Math.max(this.placedEnd || 0, s + len);
+      if (![...this.held.values()].some(x => x.place)) {
+        // The playhead waits right after what was just written, ready for the next note.
+        if (this.stepping) {
+          this.stopStepping();
+          this.pos = this.placedEnd;
+          this.reveal(this.pos);
+        }
+        this.placedEnd = 0;
+        this.commit();
+        this.paint();
+      }
+    }
     this.refresh();
     d.update();
+  }
+
+  /* The letter keys (see KEY_ROWS) */
+
+  keysHeld = new Map(); // Key code → the pitch it started
+
+  // Middle C, moved by the octave keys: C itself, or the nearest note of the key above it.
+  keysRef() {
+    let c = 60 + 12 * this.state.keysOct;
+    while (!M.inScale(c, this.song.key)) c++;
+    return c;
+  }
+
+  keyPitch(code) {
+    let row = KEY_ROWS.findIndex(r => r.includes(code));
+    if (row < 0) return null;
+    let i = KEY_ROWS[row].indexOf(code);
+    // Drum tracks: the home row plays the kit from the kick up, and Q the crash.
+    if (this.track?.type === 'drums') return Object.keys(DRUMS).map(Number)[i + 8 * (row - 1)] ?? null;
+    return M.stepInScale(this.keysRef() + 12 * (row - 1), this.song.key, i - 4);
+  }
+
+  // place: write the note at the playhead. When stopped, the playhead runs at the song's tempo until the keys are let go.
+  keyDown(code, place) {
+    let p = this.keyPitch(code);
+    if (p == null || this.keysHeld.has(code) || !this.track?.notes) return null;
+    this.keysHeld.set(code, p);
+    this.showPitch(p);
+    if (place && !this.state.playing) this.step();
+    this.noteOn(p, 85, place);
+    return p;
+  }
+
+  // Scrolls the note editor to notes just added, if they're out of sight: to their bar, then just enough to fit their pitches.
+  showNotes(ns) {
+    let { view } = this.state, s0 = Math.min(...ns.map(n => n.s)), ps = ns.map(n => n.p), hi = Math.max(...ps), lo = Math.min(...ps);
+    if (!ns.some(n => n.s >= this.view0 && n.s < this.view0 + this.viewLen)) this.reveal(s0);
+    if (hi <= view.top && lo > view.top - ROWS) return;
+    let top = hi - lo > ROWS - 3 ? hi : view.top < hi ? Math.min(hi + 2, lo + ROWS - 1) : Math.max(lo + ROWS - 3, hi);
+    view.top = clamp(top, ROWS + 11, 119);
+  }
+
+  // Scrolls the note editor just enough to show a pitch being played.
+  showPitch(p) {
+    let { view } = this.state, top = view.top;
+    if (p > view.top - 2) top = p + 2;
+    else if (p < view.top - ROWS + 3) top = p + ROWS - 3;
+    top = clamp(top, ROWS + 11, 119);
+    if (top === view.top) return;
+    view.top = top;
+    this.refresh();
+    d.update();
+  }
+
+  keyUp(code) {
+    let p = this.keysHeld.get(code);
+    if (p == null) return;
+    this.keysHeld.delete(code);
+    if (![...this.keysHeld.values()].includes(p)) this.noteOff(p);
+  }
+
+  releaseKeys() {
+    for (let code of [...this.keysHeld.keys()]) this.keyUp(code);
+  }
+
+  step() {
+    if (this.stepping) return;
+    this.pos = this.playheadSnapped();
+    this.stepping = { u: this.pos, t: performance.now() };
+    let frame = () => {
+      if (!this.stepping) return;
+      this.pos = this.stepping.u + ((performance.now() - this.stepping.t) / 1000) * this.rate;
+      let { view } = this.state;
+      if (Math.floor(this.pos / this.bar) >= view.bar + view.bars) {
+        this.reveal(this.pos);
+        this.refresh();
+        d.update();
+      } else this.paint();
+      this.stepRaf = requestAnimationFrame(frame);
+    };
+    frame();
+  }
+
+  stopStepping() {
+    cancelAnimationFrame(this.stepRaf);
+    this.stepping = null;
   }
 
   async listenToMidi() {
@@ -979,12 +1096,13 @@ export default class App {
     if (ev.target.closest?.('input:not([type=checkbox]), select, textarea, dialog')) return;
     let a = this.actions, k = ev.key.toLowerCase(), mod = ev.ctrlKey || ev.metaKey;
     let run = (name, ...args) => { ev.preventDefault(); post('app.' + name, ...args); };
-    if (this.state.recording && !mod && PIANO_KEYS.includes(k) && this.track?.notes) {
+    if (!mod && !ev.altKey && this.track?.notes && KEY_ROWS.some(r => r.includes(ev.code))) {
       ev.preventDefault();
-      if (!ev.repeat) this.noteOn(this.pianoPitch(k));
+      if (!ev.repeat) this.keyDown(ev.code, ev.shiftKey);
       return;
     }
     if (mod) {
+      if (k === 'arrowup' || k === 'arrowdown') return run('transpose', (k === 'arrowup' ? 1 : -1) * (ev.shiftKey ? 12 : 1));
       let map = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', a: 'selectAll', g: 'group', y: 'redo', z: ev.shiftKey ? 'redo' : 'undo' };
       if (map[k]) run(map[k]);
       return;
@@ -994,20 +1112,16 @@ export default class App {
     if (k === ' ' && ev.target.matches?.('input:focus-visible')) return;
     if (k === ' ') return run('togglePlay');
     if (ev.target.closest?.('[role=slider]') && k.startsWith('arrow')) return;
-    let moves = { arrowleft: ['nudge', -1], arrowright: ['nudge', 1], arrowup: ['transpose', ev.shiftKey ? 12 : 1], arrowdown: ['transpose', ev.shiftKey ? -12 : -1] };
+    let moves = { arrowleft: ['nudge', -1], arrowright: ['nudge', 1], arrowup: ['keysOctave', 1], arrowdown: ['keysOctave', -1] };
     if (moves[k]) return run(...moves[k]);
-    let map = { delete: ['remove'], backspace: ['remove'], escape: ['clear'], home: ['toStart'], r: ['reverse'], a: ['arpeggiate'], v: ['setTool', 'select'], d: ['setTool', 'draw'], e: ['setTool', 'erase'] };
+    let map = { delete: ['remove'], backspace: ['remove'], escape: ['clear'], home: ['toStart'], 1: ['setTool', 'select'], 2: ['setTool', 'draw'], 3: ['setTool', 'erase'] };
     if (map[k]) run(...map[k]);
   };
 
-  onKeyUp = ev => {
-    let k = ev.key.toLowerCase();
-    if (PIANO_KEYS.includes(k)) this.noteOff(this.pianoPitch(k));
-  };
+  onKeyUp = ev => this.keyUp(ev.code);
 
-  pianoPitch(k) {
-    return (this.track?.type === 'drums' ? 36 : 60) + PIANO_KEYS.indexOf(k);
-  }
+  // Keys let go while the page wasn't looking would otherwise sound forever.
+  onBlur = () => this.releaseKeys();
 
   onOutside = ev => {
     if (!this.state.menu || ev.target.closest?.('.menu')) return;
@@ -1019,6 +1133,7 @@ export default class App {
     init: () => {
       addEventListener('keydown', this.onKey);
       addEventListener('keyup', this.onKeyUp);
+      addEventListener('blur', this.onBlur);
       addEventListener('pointerdown', this.onOutside);
       // Not passive, so scrolling the notes doesn't scroll the page.
       document.getElementById('notes')?.addEventListener('wheel', ev => { ev.preventDefault(); post('app.wheel', ev); }, { passive: false });
@@ -1030,6 +1145,7 @@ export default class App {
     quit: () => {
       removeEventListener('keydown', this.onKey);
       removeEventListener('keyup', this.onKeyUp);
+      removeEventListener('blur', this.onBlur);
       removeEventListener('pointerdown', this.onOutside);
       this.halt();
       Bridge.stop();
@@ -1055,6 +1171,7 @@ export default class App {
     },
     stop: () => { let was = this.state.playing; this.halt(); if (!was) this.seek(0); },
     toStart: () => { this.seek(0); this.reveal(0); this.refresh(); },
+    keysOctave: by => { this.state.keysOct = clamp(this.state.keysOct + by, -3, 3); this.refresh(); },
     record: () => (this.state.recording ? this.halt() : this.record()),
 
     toggleLoop: () => {

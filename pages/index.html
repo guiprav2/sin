@@ -201,6 +201,19 @@
                 </select>
               </div>
             </div>
+            <div
+              class="px-3 shrink-0"
+              title="The letter keys are a piano in the song's key: A to K walk the scale with G on this note, Q to I play an octave up and Z to , an octave down. Up and Down move all three an octave. Hold Shift as you play to write the notes at the playhead."
+            >
+              <span class="block text-[11px] leading-none text-(--dim)"
+                >Keyboard</span
+              >
+              <div
+                class="text-lg font-semibold leading-tight whitespace-nowrap max-w-28 truncate"
+              >
+                {{state.app.v.keysRef}}
+              </div>
+            </div>
           </div>
           <div class="flex items-center gap-1.5 ml-auto">
             <button
@@ -231,6 +244,7 @@
               <div
                 wf-if="state.app.menu==='song'"
                 class="absolute right-0 top-10 z-50 p-1 rounded-md bg-white shadow-lg"
+                hidden=""
               >
                 <button
                   wf-onclick="post('app.exportWav')"
@@ -280,6 +294,7 @@
                   <div
                     wf-if="state.app.menu==='track'"
                     class="absolute left-2 top-7 z-50 p-1 rounded-md bg-white text-(--ink) text-sm shadow-lg"
+                    hidden=""
                   >
                     <button
                       wf-onclick="post('app.addTrack','synth')"
@@ -421,7 +436,7 @@
                   class="flex items-center gap-0.5 pr-1.5 mr-0.5 border-r border-(--line)"
                 >
                   <button
-                    title="Select (V)"
+                    title="Select (1)"
                     aria-label="Select"
                     wf-onclick="post('app.setTool','select')"
                     class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
@@ -433,7 +448,7 @@
                       aria-hidden="true"
                     ></i></button
                   ><button
-                    title="Draw (D)"
+                    title="Draw (2)"
                     aria-label="Draw"
                     wf-onclick="post('app.setTool','draw')"
                     class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
@@ -442,7 +457,7 @@
                   >
                     <i class="nf nf-fa-pencil" aria-hidden="true"></i></button
                   ><button
-                    title="Erase (E)"
+                    title="Erase (3)"
                     aria-label="Erase"
                     wf-onclick="post('app.setTool','erase')"
                     class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
@@ -482,7 +497,7 @@
                   </button>
                 </div>
                 <button
-                  title="Reverse (R)"
+                  title="Reverse"
                   aria-label="Reverse"
                   wf-onclick="post('app.reverse')"
                   class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
@@ -491,7 +506,7 @@
                   <i class="nf nf-fa-exchange" aria-hidden="true"></i
                   ><span>Reverse</span></button
                 ><button
-                  title="Arpeggiate (A)"
+                  title="Arpeggiate"
                   aria-label="Arpeggiate"
                   wf-onclick="post('app.arpeggiate')"
                   class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
@@ -1108,6 +1123,51 @@
             </div>
           </div>
           <div
+            id="mono"
+            wf-if="state.app.v.synth"
+            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2"
+          >
+            <div class="flex items-center gap-3 h-7">
+              <h2 class="font-semibold">
+                <label
+                  class="flex items-center gap-2 cursor-pointer"
+                  title="One note at a time: a note that starts while the last one is still sounding takes over from it, like on a wind instrument or a voice."
+                  ><input
+                    type="checkbox"
+                    wf-checked="state.app.v.legato.mono"
+                    wf-onchange="post('app.commit')"
+                    class="accent-[#d93622] size-4"
+                    value="on"
+                  />Mono</label
+                >
+              </h2>
+            </div>
+            <div
+              class="flex items-center gap-0"
+              wf-class="{{state.app.v.legato.mono ? '' : 'opacity-50'}}"
+            >
+              <p class="text-xs text-(--mute) w-28 shrink-0 mr-1">
+                One note at a time. Glide slides into each note that takes over.
+              </p>
+              <div
+                wf-map="k of state.app.v.knobs.mono"
+                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                tabindex="0"
+                role="slider"
+                wf-title="k.tip"
+                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
+                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
+                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
+              >
+                <div class="size-11" wf-innerhtml="k.svg"></div>
+                <span class="font-medium max-w-12 truncate">{{k.label}}</span
+                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
+                  >{{k.value}}</span
+                >
+              </div>
+            </div>
+          </div>
+          <div
             id="osc1"
             wf-if="state.app.v.osc"
             class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2"
@@ -1297,6 +1357,7 @@
           role="dialog"
           aria-label="Choose a sound"
           class="menu fixed left-2 bottom-36 z-40 w-[min(640px,calc(100vw-16px))] h-[min(440px,calc(100vh-168px))] flex flex-col rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
+          hidden=""
         >
           <div
             id="soundFonts"
