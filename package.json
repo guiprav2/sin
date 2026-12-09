@@ -1,0 +1,7 @@
+{
+  "name": "sin",
+  "private": true,
+  "type": "module",
+  "scripts": { "bridge": "node bin/bridge.mjs" },
+  "dependencies": { "ws": "^8.23.0" }
+}

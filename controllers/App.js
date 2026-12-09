@@ -2,6 +2,8 @@ import * as G from '../lib/groups.js';
 import * as M from '../lib/music.js';
 import * as Media from '../lib/media.js';
 import { Engine, wav } from '../lib/engine.js';
+import * as Bridge from '../lib/bridge.js';
+import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
 
@@ -170,7 +172,8 @@ export default class App {
   /* History */
 
   // Call after every change to the song.
-  commit() {
+  commit(by = 'user') {
+    if (this.batching) return;
     this.song.tempo = clamp(Math.round(+this.song.tempo) || 120, 30, 300);
     this.song.beats = +this.song.beats || 4;
     let json = JSON.stringify(this.song);
@@ -180,9 +183,12 @@ export default class App {
       this.redos = [];
       this.saved = json;
       this.store();
+      Bridge.emit('edit', { by, selected: this.sel.size, track: this.track?.name });
     }
     this.refresh();
   }
+
+  knobs = KNOBS;
 
   store() {
     try { localStorage.setItem(STORAGE, this.saved); } catch (err) { this.say("This browser's storage is full, so the song isn't being saved."); }
@@ -190,6 +196,7 @@ export default class App {
 
   travel(from, to) {
     if (!from.length) return;
+    Bridge.emit('edit', { by: 'undo or redo' });
     to.push(this.saved);
     this.saved = from.pop();
     this.load(JSON.parse(this.saved));
@@ -596,6 +603,7 @@ export default class App {
     if (loop.on && (this.pos >= loop.b || this.pos < loop.a)) this.pos = loop.a;
     else if (!this.state.recording && this.pos >= this.end) this.pos = 0;
     this.state.playing = true;
+    Bridge.emit('transport', { op: 'play', at: this.pos });
     this.next = { u: this.pos, t: engine.ctx.currentTime + 0.08 };
     this.marks = [{ ...this.next, rate: this.rate }];
     this.joinClips(engine, this.next.u, this.next.t);
@@ -652,6 +660,7 @@ export default class App {
   halt() {
     if (!this.state.playing) return;
     this.state.playing = false;
+    Bridge.emit('transport', { op: 'stop', at: this.pos });
     clearInterval(this.timer);
     cancelAnimationFrame(this.raf);
     this.engine.stopAll();
@@ -794,6 +803,40 @@ export default class App {
     }
     this.refresh();
     d.update();
+  }
+
+  openSong(song) {
+    if (!Array.isArray(song?.tracks) || !Array.isArray(song.groups) || !song.key) throw new Error("That isn't a Sin song");
+    this.halt();
+    this.pos = 0;
+    this.state.view.bar = 0;
+    this.state.song = upgrade(song);
+    this.state.trackId = song.tracks[0]?.id;
+    this.select([], null);
+    this.frame();
+    this.commit();
+    this.restoreMedia();
+  }
+
+  // The song as a WAV file: all of it, or just the tracks with the given ids.
+  async renderWav(only) {
+    await this.soundsReady();
+    let len = this.end / this.rate + 2.5;
+    let ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), engine = new Engine(ctx);
+    let solo = this.song.tracks.some(t => t.solo);
+    engine.sync(this.song);
+    for (let t of this.song.tracks) {
+      let silent = only ? !only.includes(t.id) : t.mute || (solo && !t.solo), gain = engine.bus(t.id).in.gain;
+      gain.cancelScheduledValues(0);
+      gain.value = silent ? 0 : t.vol ** 2 * 1.4;
+    }
+    // Notes are added a second at a time: having them all waiting from the start makes long songs very slow to render.
+    let step = r => this.schedule(engine, r * this.rate, (r + 1) * this.rate, 0.05 + r);
+    if (ctx.suspend) {
+      step(0);
+      for (let r = 1; r < len; r++) ctx.suspend(r - 0.5).then(() => { step(r); return ctx.resume(); });
+    } else this.schedule(engine, 0, Infinity, 0.05);
+    return wav(await ctx.startRendering());
   }
 
   pick(accept) {
@@ -980,6 +1023,7 @@ export default class App {
       // Not passive, so scrolling the notes doesn't scroll the page.
       document.getElementById('notes')?.addEventListener('wheel', ev => { ev.preventDefault(); post('app.wheel', ev); }, { passive: false });
       this.refresh();
+      Bridge.start(this.harness ||= harness(this));
       if (this.song.tracks.some(t => t.clips?.length)) this.restoreMedia();
     },
 
@@ -988,6 +1032,7 @@ export default class App {
       removeEventListener('keyup', this.onKeyUp);
       removeEventListener('pointerdown', this.onOutside);
       this.halt();
+      Bridge.stop();
     },
 
     // For bound fields: lets the binding store its new value first.
@@ -1047,16 +1092,7 @@ export default class App {
       let file = await this.pick('.json');
       let song;
       try { song = JSON.parse(await file.text()); } catch (err) { /* handled below */ }
-      if (!Array.isArray(song?.tracks) || !Array.isArray(song.groups) || !song.key) return this.say(`${file.name} isn't a Sin song.`);
-      this.halt();
-      this.pos = 0;
-      this.state.view.bar = 0;
-      this.state.song = upgrade(song);
-      this.state.trackId = song.tracks[0]?.id;
-      this.select([], null);
-      this.frame();
-      this.commit();
-      this.restoreMedia();
+      try { this.openSong(song); } catch (err) { this.say(`${file.name} isn't a Sin song.`); }
     },
 
     exportWav: async () => {
@@ -1064,13 +1100,7 @@ export default class App {
       await this.soundsReady();
       this.say('Exporting…');
       d.update();
-      let len = this.end / this.rate + 2.5;
-      let ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), engine = new Engine(ctx);
-      let solo = this.song.tracks.some(t => t.solo);
-      engine.sync(this.song);
-      for (let t of this.song.tracks) engine.bus(t.id).in.gain.value = t.mute || (solo && !t.solo) ? 0 : t.vol ** 2 * 1.4;
-      this.schedule(engine, 0, Infinity, 0.05);
-      this.download(wav(await ctx.startRendering()), `${this.song.name || 'Song'}.wav`);
+      this.download(await this.renderWav(), `${this.song.name || 'Song'}.wav`);
       this.say('Exported. Check your downloads.');
     },
 

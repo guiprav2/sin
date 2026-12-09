@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// Connects an external harness to the Sin page open in the browser.
+//   POST /rpc {op, args, timeoutMs}        run an operation (op "ops" lists them all)
+//   POST /file?op=media.import&name=x.wav  run an operation on an uploaded file; other query params are its args
+//   GET  /file?op=song.exportWav           run an operation that returns a file
+//   GET  /events?since=<ms>, /health       what the user's been doing (also in .sin-bridge/events.ndjson)
+// Only local programs and local pages may connect.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+
+let port = Number(process.env.SIN_BRIDGE_PORT || 8786), MAX = 256 * 1024 * 1024;
+let dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.sin-bridge'), log = path.join(dir, port === 8786 ? 'events.ndjson' : `events-${port}.ndjson`);
+fs.mkdirSync(dir, { recursive: true });
+
+let local = host => host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
+let localUrl = url => { try { return local(new URL(url).hostname); } catch { return false; } };
+// Checking Host as well stops a web page from reaching us through a DNS name that points here.
+let trusted = req => localUrl('http://' + req.headers.host) && (!req.headers.origin || localUrl(req.headers.origin));
+
+let clients = [], pending = new Map(), events = [];
+function emit(type, fields = {}) {
+  let ev = { ts: Date.now(), ...fields, type };
+  events.push(ev);
+  if (events.length > 2000) events.shift();
+  fs.appendFile(log, JSON.stringify(ev) + '\n', () => {});
+}
+
+function call({ op, args = {}, timeoutMs = 20000 }) {
+  let ws = clients.at(-1), id = crypto.randomUUID(); // The newest page answers.
+  if (!ws) return Promise.resolve({ ok: false, error: 'no_client: open Sin in preview' });
+  return new Promise(resolve => {
+    let done = out => { clearTimeout(timer); pending.delete(id); resolve(out); };
+    let timer = setTimeout(() => done({ ok: false, error: 'timeout' }), Math.min(Math.max(+timeoutMs || 20000, 1000), 180000));
+    pending.set(id, { ws, done });
+    ws.send(JSON.stringify({ type: 'rpc', id, op, args }));
+  });
+}
+
+async function body(req) {
+  let chunks = [], size = 0;
+  for await (let c of req) {
+    if ((size += c.length) > MAX) throw new Error('too big');
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
+
+let server = http.createServer(async (req, res) => {
+  let json = (code, obj) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(obj));
+  if (!trusted(req)) return json(403, { ok: false, error: 'forbidden' });
+  if (req.headers.origin) {
+    res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  }
+  if (req.method === 'OPTIONS') return res.writeHead(204).end();
+  let url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname === '/health') return json(200, { ok: true, clients: clients.length });
+    if (url.pathname === '/events') return json(200, events.filter(e => e.ts > (+url.searchParams.get('since') || 0)));
+    if (url.pathname === '/rpc' && req.method === 'POST') {
+      let out = await call(JSON.parse(String(await body(req))));
+      return json(out.ok ? 200 : 500, out);
+    }
+    if (url.pathname === '/file') {
+      let { op, ...args } = Object.fromEntries(url.searchParams);
+      if (req.method === 'POST') Object.assign(args, { mime: req.headers['content-type'], base64: (await body(req)).toString('base64') });
+      let out = await call({ op, args, timeoutMs: 180000 });
+      if (!out.result?.base64) return json(out.ok ? 200 : 500, out);
+      return res.writeHead(200, { 'Content-Type': out.result.mime }).end(Buffer.from(out.result.base64, 'base64'));
+    }
+    json(404, { ok: false, error: 'not found' });
+  } catch (err) { json(400, { ok: false, error: err.message }); }
+});
+
+new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: ({ req }) => trusted(req) && !!req.headers.origin }).on('connection', ws => {
+  clients.push(ws);
+  emit('client', { op: 'connect' });
+  ws.on('error', () => {});
+  ws.on('message', data => {
+    let msg;
+    try { msg = JSON.parse(String(data)); } catch { return; }
+    if (msg.type === 'event') emit(msg.name, msg.data);
+    else pending.get(msg.id)?.done({ ok: !msg.error, result: msg.result, error: msg.error });
+  });
+  ws.on('close', () => {
+    clients = clients.filter(x => x !== ws);
+    emit('client', { op: 'disconnect' });
+    for (let p of [...pending.values()]) if (p.ws === ws) p.done({ ok: false, error: 'client_gone' });
+  });
+});
+
+server.on('error', err => { console.error(err.message); process.exit(1); });
+server.listen(port, '127.0.0.1', () => console.log(`Sin bridge on http://127.0.0.1:${port}`));

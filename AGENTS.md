@@ -556,3 +556,16 @@ other/issues.js edit <id>
 * `list` prints one `state | id | brief` line per open issue. Open means `todo` or `wip`, so `done` and `wont-do` issues are not listed.
 * Every command except `list` prints the resulting issue file to stdout. `rm` prints it one last time, then deletes it.
 * `rm` is irrevocable, so only use it when the user asks for it. To close an issue, prefer `mark <id> done` or `mark <id> wont-do`.
+
+---
+
+## 🎛️ Sin: harness bridge
+
+An external harness can do everything a user can in the open Sin page. Operations live in `lib/harness.js`: when you add a user feature, add its operation there too.
+
+* `npm run bridge` starts it (`127.0.0.1:8786`, local only). The page connects by itself while it's running in preview, and the newest page answers.
+* `node bin/sin.mjs ops` lists the operations. `node bin/sin.mjs notes.add '{"track":"Lead","notes":[{"p":"A4","s":"1.1","d":8}]}'` runs one; `-` reads the args from stdin.
+* Start with `state.get`: it includes what the user has selected. Each call is one undo step; `batch` makes several calls one step, all or nothing.
+* Files go through `/file`: `curl -o song.wav 'localhost:8786/file?op=song.exportWav&tracks=Lead,Bass'`, `curl --data-binary @x.wav -H 'content-type: audio/wav' 'localhost:8786/file?op=media.import&name=x.wav'`.
+* `GET /events?since=<ms>` says what the user's been doing. Playback needs the user to have clicked the page once since it loaded.
+* Test with `SIN_BRIDGE_PORT=8787` and `?bridgePort=8787`, so a test page doesn't take over from the user's.
