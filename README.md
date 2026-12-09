@@ -116,7 +116,7 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 |---|---|
 | **Autosave** | Close the tab, come back, carry on. |
 | **Song files** | Small JSON files, easy to back up, version and send. |
-| **WAV export** | Full-quality audio to share or take into another program. |
+| **WAV, MP3 and OGG export** | WAV for full quality, to take into another program. MP3 (192 kbit/s) or OGG Vorbis to share, or to drop straight into a game or website. |
 | **Local by default** | No account, and Sin doesn't upload your songs or recordings. |
 
 ## The harness bridge: jamming with an agent
@@ -210,9 +210,10 @@ You don't need the command-line tool. Anything that can make a web request can p
 # Run an operation
 curl localhost:8786/rpc -d '{"op":"song.set","args":{"tempo":122}}'
 
-# Export the whole mix, or just some tracks
-curl -o song.wav 'localhost:8786/file?op=song.exportWav'
-curl -o rhythm.wav 'localhost:8786/file?op=song.exportWav&tracks=Bass,Drums'
+# Export the whole mix, or just some tracks: format is wav (the default), mp3 or ogg
+curl -o song.wav 'localhost:8786/file?op=song.export'
+curl -o song.ogg 'localhost:8786/file?op=song.export&format=ogg'
+curl -o rhythm.mp3 'localhost:8786/file?op=song.export&format=mp3&tracks=Bass,Drums'
 
 # Import a recording
 curl --data-binary @take.wav -H 'content-type: audio/wav' 'localhost:8786/file?op=media.import&track=Vocal&at=5.1&name=take.wav'
@@ -283,6 +284,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `pages/index.html` | The app's page |
 | `pages/ref.html` | The original static design, for reference |
 | `controllers/App.js` | Editing, playback, recording and everything on screen |
+| `lib/encode.js` | WAV, MP3 and OGG export (MP3 and OGG through `lib/vendor/wasm-media-encoders`, WebAssembly builds of LAME and libvorbis) |
 | `lib/groups.js` | Linked groups |
 | `lib/music.js` | Scales, chords and arpeggios |
 | `lib/engine.js` | Synth, drums, mixer and effects |

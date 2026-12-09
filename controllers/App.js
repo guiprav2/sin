@@ -1,7 +1,8 @@
 import * as G from '../lib/groups.js';
 import * as M from '../lib/music.js';
 import * as Media from '../lib/media.js';
-import { Engine, wav } from '../lib/engine.js';
+import { Engine } from '../lib/engine.js';
+import { encode, FORMATS } from '../lib/encode.js';
 import * as Bridge from '../lib/bridge.js';
 import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
@@ -935,8 +936,12 @@ export default class App {
     this.restoreMedia();
   }
 
-  // The song as a WAV file: all of it, or just the tracks with the given ids.
-  async renderWav(only) {
+  // The song as a WAV, MP3 or OGG file (see lib/encode.js): all of it, or just the tracks with the given ids.
+  async renderFile(only, format = 'wav') {
+    return encode(await this.render(only), format);
+  }
+
+  async render(only) {
     await this.soundsReady();
     let len = this.end / this.rate + 2.5;
     let ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), engine = new Engine(ctx);
@@ -953,7 +958,7 @@ export default class App {
       step(0);
       for (let r = 1; r < len; r++) ctx.suspend(r - 0.5).then(() => { step(r); return ctx.resume(); });
     } else this.schedule(engine, 0, Infinity, 0.05);
-    return wav(await ctx.startRendering());
+    return ctx.startRendering();
   }
 
   pick(accept) {
@@ -1212,14 +1217,22 @@ export default class App {
       try { this.openSong(song); } catch (err) { this.say(`${file.name} isn't a Sin song.`); }
     },
 
-    exportWav: async () => {
+    // format: wav, mp3 or ogg
+    exportSong: async (format = 'wav') => {
       this.state.menu = '';
       await this.soundsReady();
-      this.say('Exporting…');
+      this.say(`Exporting as ${FORMATS[format].name}…`);
       d.update();
-      this.download(await this.renderWav(), `${this.song.name || 'Song'}.wav`);
-      this.say('Exported. Check your downloads.');
+      try {
+        this.download(await this.renderFile(null, format), `${this.song.name || 'Song'}.${format}`);
+        this.say('Exported. Check your downloads.');
+      } catch (err) {
+        console.error(err);
+        this.say(`Couldn't export as ${FORMATS[format].name}. ${err.message}.`);
+      }
     },
+
+    exportWav: () => this.actions.exportSong('wav'),
 
     /* Tracks */
 

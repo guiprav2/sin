@@ -247,11 +247,23 @@
                 hidden=""
               >
                 <button
-                  wf-onclick="post('app.exportWav')"
+                  wf-onclick="post('app.exportSong', 'wav')"
                   class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
                   value=""
                 >
                   Export as WAV</button
+                ><button
+                  wf-onclick="post('app.exportSong', 'mp3')"
+                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  value=""
+                >
+                  Export as MP3</button
+                ><button
+                  wf-onclick="post('app.exportSong', 'ogg')"
+                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  value=""
+                >
+                  Export as OGG</button
                 ><button
                   wf-onclick="post('app.saveFile')"
                   class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
