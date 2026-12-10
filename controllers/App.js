@@ -1,4 +1,4 @@
-import * as G from '../lib/groups.js';
+import * as G from '../lib/patterns.js';
 import * as M from '../lib/music.js';
 import * as Media from '../lib/media.js';
 import { Engine } from '../lib/engine.js';
@@ -7,8 +7,11 @@ import * as Bridge from '../lib/bridge.js';
 import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
+import { Tips, bem } from '../lib/tips.js';
 
 let ROWS = 20;
+// A variation's shape in a few characters: ⇄ backwards, +2 steps, -12st semitones, ✂ cropped.
+let shapeTag = (V, cropped) => [V.rev ? '⇄' : '', V.steps ? (V.steps > 0 ? '+' : '') + V.steps : '', V.semis ? (V.semis > 0 ? '+' : '') + V.semis + 'st' : '', cropped ? '✂' : ''].filter(Boolean).join(' ') || '≈';
 let SNAPS = { '1/4': 8, '1/8': 4, '1/16': 2, Off: 1 };
 let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
 let DRUMS = { 36: 'Kick', 38: 'Snare', 39: 'Clap', 41: 'Tom', 42: 'Hat', 45: 'Tom', 46: 'Open', 48: 'Tom', 49: 'Crash' };
@@ -20,6 +23,8 @@ let KEY_ROWS = [
   ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'],
 ];
 let STORAGE = 'sin.song';
+// The rack's blocks, for semantic classes like Filter-knob--cutoff.
+let RACK = { arp: 'Arpeggiator', osc1: 'Osc1', osc2: 'Osc2', filter: 'Filter', env: 'Envelope', inst: 'Shape', mono: 'Mono', out: 'Output' };
 
 let clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 let pct = x => +(x * 100).toFixed(3) + '%';
@@ -91,11 +96,11 @@ export default class App {
   state = {
     song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
-    view: { bar: 0, bars: 8, top: 76 }, v: {},
+    view: { bar: 0, bars: 8, top: 76 }, v: {}, tips: [],
   };
 
   sel = new Set(); // Selected note ids
-  focus = null; // The group copy being worked on: { g, c }
+  focus = null; // The pattern copy being worked on: { g, c }
   clipId = null;
   clipboard = null;
   pos = 0; // Playhead, in ticks
@@ -103,6 +108,7 @@ export default class App {
   undos = [];
   redos = [];
   cache = new Map();
+  tips = new Tips(this); // Pointers a harness shows, see lib/tips.js
 
   constructor() {
     let song = null;
@@ -112,7 +118,7 @@ export default class App {
     this.state.trackId = this.state.song.tracks[0]?.id;
     if (first) {
       this.pos = 112;
-      let c = G.copies(this.state.song, this.state.song.groups[0].id)[2];
+      let c = G.copies(this.state.song, this.state.song.patterns[0].id)[2];
       this.select(c.notes.map(n => n.id), { g: c.g, c: c.c });
       this.state.arpScope = 'Chords';
     } else this.frame();
@@ -124,6 +130,7 @@ export default class App {
   get track() { return this.song.tracks.find(t => t.id === this.state.trackId) || this.song.tracks[0]; }
   get bar() { return this.song.beats * BEAT; }
   get snap() { return SNAPS[this.state.snap]; }
+  get rows() { return ROWS; } // Pitches the note editor shows
   get rate() { return (this.song.tempo / 60) * BEAT; } // Ticks per second
   get view0() { return this.state.view.bar * this.bar; }
   get viewLen() { return this.state.view.bars * this.bar; }
@@ -152,7 +159,7 @@ export default class App {
       focus = best;
     }
     this.focus = focus;
-    let g = focus && this.song.groups.find(x => x.id === focus.g);
+    let g = focus && this.song.patterns.find(x => x.id === focus.g);
     if (g) this.state.arpScope = g.name;
   }
 
@@ -183,6 +190,7 @@ export default class App {
   // Call after every change to the song.
   commit(by = 'user') {
     if (this.batching) return;
+    G.sync(this.song);
     this.song.tempo = clamp(Math.round(+this.song.tempo) || 120, 30, 300);
     this.song.beats = +this.song.beats || 4;
     let json = JSON.stringify(this.song);
@@ -246,7 +254,7 @@ export default class App {
     for (let id of this.sel) if (!alive.has(id)) this.sel.delete(id);
     let all = G.copies(song), focused = this.focus && all.find(c => c.g === this.focus.g && c.c === this.focus.c);
     if (!focused) this.focus = null;
-    let color = Object.fromEntries(song.groups.map(g => [g.id, g.color]));
+    let color = Object.fromEntries(song.patterns.map(g => [g.id, g.color]));
     let chosen = notes.filter(n => this.sel.has(n.id));
     let v = state.v;
 
@@ -262,7 +270,7 @@ export default class App {
 
   arpFor(track, n) {
     for (let m of n.m) {
-      let g = this.song.groups.find(x => x.id === m.g);
+      let g = this.song.patterns.find(x => x.id === m.g);
       if (g?.arp.on) return g.arp;
     }
     return track.arp?.on ? track.arp : null;
@@ -291,8 +299,8 @@ export default class App {
       let label = drums ? DRUMS[p] : [0, 4, 9].includes(p % 12) && M.noteName(p);
       return this.vm('key' + i, {
         p, label: label || ' ',
-        cls: drums ? 'bg-(--scr2) text-(--ivory) border-b border-(--line)' : black ? 'bg-[#0e1010] mr-5' : 'bg-[#d9d6ca] text-(--ink) border-b border-[#8f918a]',
-        row: drums ? (DRUMS[p] ? 'bg-white/[0.05]' : 'bg-black/45') : p % 12 === M.NAMES.indexOf(song.key.root) ? 'bg-white/[0.07]' : M.inScale(p, song.key) ? '' : 'bg-black/45',
+        cls: `${bem('PianoRoll-key', { n: p })} ${drums ? 'bg-(--scr2) text-(--ivory) border-b border-(--line)' : black ? 'bg-[#0e1010] mr-5' : 'bg-[#d9d6ca] text-(--ink) border-b border-[#8f918a]'}`,
+        row: `${bem('PianoRoll-row', { n: p })} ${drums ? (DRUMS[p] ? 'bg-white/[0.05]' : 'bg-black/45') : p % 12 === M.NAMES.indexOf(song.key.root) ? 'bg-white/[0.07]' : M.inScale(p, song.key) ? '' : 'bg-black/45'}`,
       });
     });
 
@@ -305,28 +313,30 @@ export default class App {
           if (len > 0) sounding.push({ p: n.p, w: len });
         }
       }
-      return this.vm('bar' + i, { n: state.view.bar + i + 1, chord: M.detectChord(sounding, song.key) || ' ' });
+      let b = state.view.bar + i + 1;
+      return this.vm('bar' + i, { n: b, cls: bem('PianoRoll-bar', { b }), chordCls: bem('PianoRoll-chord', { b }), chord: M.detectChord(sounding, song.key) || ' ' });
     });
     v.keysRef = track?.type === 'drums' ? 'Drum kit' : 'G = ' + M.noteName(this.keysRef());
     v.beats = Array.from({ length: Math.min(128, (state.view.bars * bar) / (state.view.bars > 8 ? 8 : 4)) }, (_, i) =>
       this.vm('beat' + i, { cls: (i * (state.view.bars > 8 ? 8 : 4)) % bar === 0 ? 'border-white/20' : 'border-white/5' }));
 
-    let linked = G.linked(song, this.sel);
+    let linked = G.linked(song, this.sel), named = Object.fromEntries(song.patterns.map(g => [g.id, g.name]));
+    let noteCls = (base, n) => bem(base, { p: named[n.m[0]?.g], t: n.s, n: n.p });
     v.notes = notes.filter(n => seen(n.s, n.d) && n.p <= top && n.p > top - ROWS).map(n => {
       let cs = [...new Set(n.m.map(m => color[m.g]))], arp = track.type === 'synth' && this.arpFor(track, n);
       let fill = arp ? `bg-[${cs[0] || '#f1e8d2'}]/25 border-[${cs[0] || '#f1e8d2'}]` : 'border-(--scr) ' + (cs.length > 1 ? `bg-linear-to-b from-[${cs[0]}] from-50% to-[${cs[1]}] to-50%` : `bg-[${cs[0] || '#f1e8d2'}]`);
       let ring = this.sel.has(n.id) ? 'outline-2 outline-white z-10' : linked.has(n) ? 'outline-1 outline-dashed outline-white/70' : '';
-      return this.vm('n' + n.id, { cls: `${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}` });
+      return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}` });
     });
     v.arps = (track?.notes ? this.arpNotes(track) : []).filter(a => seen(a.s, a.d) && a.p <= top && a.p > top - ROWS).map((a, i) => {
       let m = notes.find(n => n.id === a.id)?.m[0];
-      return this.vm('arp' + i, { cls: `left-[${x(a.s)}] w-[calc(${w(a.d)}-1px)] top-[${(top - a.p) * 5}%] bg-[${color[m?.g] || '#f1e8d2'}]` });
+      return this.vm('arp' + i, { cls: `${bem('PianoRoll-arpNote', { t: a.s, n: a.p })} left-[${x(a.s)}] w-[calc(${w(a.d)}-1px)] top-[${(top - a.p) * 5}%] bg-[${color[m?.g] || '#f1e8d2'}]` });
     });
     v.vels = notes.filter(n => seen(n.s, 0.1)).sort((a, b) => b.v - a.v).map(n =>
-      this.vm('v' + n.id, { cls: `left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? 'outline-1 outline-white' : ''}` }));
+      this.vm('v' + n.id, { cls: `${noteCls('PianoRoll-velocity', n)} left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? 'outline-1 outline-white' : ''}` }));
 
-    // Group bars, packed into as few rows as overlaps allow.
-    let mine = all.filter(c => c.track === track?.id && seen(c.s, c.e - c.s)), ends = [], order = song.groups.map(g => g.id);
+    // Pattern bars, packed into as few rows as overlaps allow.
+    let mine = all.filter(c => c.track === track?.id && seen(c.s, c.e - c.s)), ends = [], order = song.patterns.map(g => g.id);
     mine.sort((a, b) => a.s - b.s || order.indexOf(a.g) - order.indexOf(b.g));
     let rowsFor = mine.map(c => {
       let want = Math.min(order.indexOf(c.g), 2), free = i => (ends[i] ?? -1) <= c.s;
@@ -337,8 +347,8 @@ export default class App {
     let lanes = Math.max(3, ...rowsFor.map(r => r + 1));
     v.laneCls = `h-[${lanes * 22 + 4}px]`;
     v.copies = mine.map((c, i) => this.vm('c' + c.key, {
-      key: c.key, name: song.groups.find(g => g.id === c.g).name,
-      cls: `${span(c.s, c.e - c.s)} top-[${3 + rowsFor[i] * 22}px] bg-[${color[c.g]}] ${this.focus?.g === c.g && this.focus.c === c.c ? 'outline-2 outline-white z-10' : ''}`,
+      key: c.key, name: song.patterns.find(g => g.id === c.g).name + (c.shape ? ' ' + shapeTag(c.shape, c.cropped) : ''),
+      cls: `${bem('PianoRoll-copy', { p: named[c.g], t: c.s })} ${span(c.s, c.e - c.s)} top-[${3 + rowsFor[i] * 22}px] bg-[${color[c.g]}] ${this.focus?.g === c.g && this.focus.c === c.c ? 'outline-2 outline-white z-10' : ''}`,
     }));
 
     v.band = v.chip = '';
@@ -360,7 +370,7 @@ export default class App {
     let bars = Math.max(16, Math.ceil(this.end / bar / 4) * 4, state.view.bar + state.view.bars);
     this.arrLen = bars * bar;
     let x = u => pct(u / this.arrLen);
-    v.arrBars = Array.from({ length: bars }, (_, i) => this.vm('ab' + i, { n: bars <= 32 || i % 4 === 0 ? i + 1 : ' ' }));
+    v.arrBars = Array.from({ length: bars }, (_, i) => this.vm('ab' + i, { cls: bem('Arrangement-bar', { b: i + 1 }), n: bars <= 32 || i % 4 === 0 ? i + 1 : ' ' }));
     v.window = `left-[${x(this.view0)}] w-[${x(this.viewLen)}]`;
     let { on, a, b } = song.loop;
     v.arrLoop = on ? `left-[${x(a)}] w-[${x(b - a)}]` : '';
@@ -368,27 +378,28 @@ export default class App {
     v.tracks = song.tracks.map(t => {
       let sel = t.id === this.track?.id, svg = '', clips = [];
       if (t.notes) {
-        let mine = all.filter(c => c.track === t.id), groups = [...new Set(mine.map(c => c.g))];
+        let mine = all.filter(c => c.track === t.id), pats = [...new Set(mine.map(c => c.g))];
         let rect = (s, d, y, h, c) => `<rect x="${s}" y="${y}" width="${Math.max(0.5, d - 0.6)}" height="${h}" fill="${c}"></rect>`;
         let loose = t.notes.filter(n => !n.m.length), ps = t.notes.map(n => n.p), hi = Math.max(...ps), lo = Math.min(...ps);
         let used = new Set(loose.map(n => Math.floor(n.s / bar)));
-        for (let i of used) svg += rect(i * bar, bar + 0.6, 4, 28, groups.length ? '#2c3230' : '#4a504d');
-        let h = 24 / Math.max(3, groups.length);
-        for (let c of mine) svg += rect(c.s, c.e - c.s, 6 + groups.indexOf(c.g) * h, h - 1, color[c.g]);
+        for (let i of used) svg += rect(i * bar, bar + 0.6, 4, 28, pats.length ? '#2c3230' : '#4a504d');
+        let h = 24 / Math.max(3, pats.length);
+        for (let c of mine) svg += rect(c.s, c.e - c.s, 6 + pats.indexOf(c.g) * h, h - 1, color[c.g]);
         for (let n of loose) svg += rect(n.s, n.d, 6 + ((hi - n.p) / Math.max(1, hi - lo)) * 21, 3, '#f1e8d2');
         svg = `<svg viewBox="0 0 ${this.arrLen} 36" preserveAspectRatio="none" class="absolute inset-0 size-full" aria-hidden="true">${svg}</svg>`;
       } else {
         clips = t.clips.map(c => this.vm('clip' + c.id, {
           name: this.media.has(c.media) ? c.name : `${c.name} (loading or missing)`, html: this.media.get(c.media)?.html || '',
-          cls: `left-[${x(c.s)}] w-[calc(${x(c.secs * this.rate)}-2px)] ${this.clipId === c.id ? 'outline-2 outline-white z-10' : ''}`,
+          cls: `${bem('TracksList-clip', { tr: t.name, c: c.name, t: c.s })} left-[${x(c.s)}] w-[calc(${x(c.secs * this.rate)}-2px)] ${this.clipId === c.id ? 'outline-2 outline-white z-10' : ''}`,
         }));
       }
       return this.vm('t' + t.id, {
         id: t.id, name: t.name, svg, clips, empty: t.clips && !t.clips.length,
         icon: `${ICONS[t.type]} ${sel ? 'text-(--red)' : 'text-(--dim)'}`,
-        cls: sel ? 'bg-(--scr2) font-semibold' : '',
-        mute: t.mute ? 'bg-(--ivory) text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white',
-        solo: t.solo ? 'bg-[#f5cf45] text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white',
+        cls: `${bem('TracksList-track', { tr: t.name })} ${sel ? 'bg-(--scr2) font-semibold' : ''}`,
+        nameCls: bem('TracksList-name', { tr: t.name }), laneCls: bem('TracksList-lane', { tr: t.name }), emptyCls: bem('TracksList-empty', { tr: t.name }),
+        mute: `${bem('TracksList-mute', { tr: t.name })} ${t.mute ? 'bg-(--ivory) text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
+        solo: `${bem('TracksList-solo', { tr: t.name })} ${t.solo ? 'bg-[#f5cf45] text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
       });
     });
     v.hasVideo = song.tracks.some(t => t.type === 'video' && t.clips.length);
@@ -414,25 +425,38 @@ export default class App {
       v.sub = !track ? 'Add a track to get started.' : track.notes ? 'Drag across notes, or along the bar numbers, to select a range.' : 'Click a clip to select it.';
     }
 
-    v.group = focused ? song.groups.find(g => g.id === focused.g) : null;
+    v.pattern = focused ? song.patterns.find(g => g.id === focused.g) : null;
     if (focused) {
       let mine = all.filter(c => c.g === focused.g), others = new Map();
       v.copyText = `copy ${mine.indexOf(focused) + 1} of ${mine.length}`;
-      v.groupText = mine.length > 1 ? `Edits here change all ${mine.length} copies.` : 'Place another copy, and edits to either will change both.';
+      v.patternText = mine.length > 1 ? `Edits here change all ${mine.length} copies.` : 'Place another copy, and edits to either will change both.';
       for (let n of focused.notes) for (let m of n.m) if (m.g !== focused.g) others.set(m.g, (others.get(m.g) || 0) + 1);
-      for (let [g, n] of others) v.groupText += ` ${plural(n, 'note')} also ${n === 1 ? 'belongs' : 'belong'} to ${song.groups.find(x => x.id === g).name}, so its copies change too.`;
-      v.groupColor = `bg-[${v.group.color}]`;
-      v.places = mine.map(c => this.vm('p' + c.key, { key: c.key, n: Math.floor(c.s / bar) + 1, cls: c === focused ? 'bg-(--ink) text-white font-semibold' : 'bg-(--key) hover:bg-white' }));
+      for (let [g, n] of others) v.patternText += ` ${plural(n, 'note')} also ${n === 1 ? 'belongs' : 'belong'} to ${song.patterns.find(x => x.id === g).name}, so its copies change too.`;
+      v.patternColor = `bg-[${v.pattern.color}]`;
+      v.canVary = mine.length > 1;
+      let V = focused.shape;
+      if (V) {
+        let src = mine.find(c => c.c === V.src), base = src ? src.s : V.from, beats = x => +(x / BEAT).toFixed(2);
+        let tr = (V.steps ? [`${V.steps > 0 ? '+' : ''}${V.steps} ${Math.abs(V.steps) === 1 ? 'step' : 'steps'}`] : []).concat(V.semis ? [`${V.semis > 0 ? '+' : ''}${V.semis} semitone${Math.abs(V.semis) === 1 ? '' : 's'}`] : []);
+        let whole = src && V.from <= src.s && V.to >= src.e;
+        v.varyText = `Variation of the copy at bar ${src ? Math.floor(src.s / bar) + 1 : '?'}: ${[V.rev ? 'reversed' : '', ...tr, whole ? '' : `beats ${beats(V.from - base)} to ${beats(V.to - base)} of it`].filter(Boolean).join(', ') || 'unchanged'}. Edits to either reach both.`;
+        v.trText = [V.steps ? `${V.steps > 0 ? '+' : ''}${V.steps}` : '', V.semis ? `${V.semis > 0 ? '+' : ''}${V.semis}st` : ''].filter(Boolean).join(' ') || '0';
+      } else {
+        v.varyText = 'Reverse, transpose or crop this copy, and it goes on following the others.';
+        v.trText = '0';
+      }
+      v.revCls = V?.rev ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white';
+      v.places = mine.map(c => this.vm('p' + c.key, { key: c.key, n: Math.floor(c.s / bar) + 1, cls: `${bem('Pattern-place', { b: Math.floor(c.s / bar) + 1 })} ${c === focused ? 'bg-(--ink) text-white font-semibold' : 'bg-(--key) hover:bg-white'}` }));
     }
-    v.groups = song.groups.map(g => this.vm('g' + g.id, {
+    v.patterns = song.patterns.map(g => this.vm('g' + g.id, {
       id: g.id, name: g.name, count: plural(all.filter(c => c.g === g.id).length, 'copy', 'copies'),
-      color: `bg-[${g.color}]`, cls: g === v.group ? 'bg-(--key)' : 'hover:bg-(--key)',
+      color: `bg-[${g.color}]`, cls: `${bem('PatternList-item', { p: g.name })} ${g === v.pattern ? 'bg-(--key)' : 'hover:bg-(--key)'}`,
     }));
   }
 
-  // The arpeggiator settings shown in the rack: a group's, or the whole track's.
+  // The arpeggiator settings shown in the rack: a pattern's, or the whole track's.
   arp() {
-    return this.song.groups.find(g => g.name === this.state.arpScope)?.arp || this.track?.arp;
+    return this.song.patterns.find(g => g.name === this.state.arpScope)?.arp || this.track?.arp;
   }
 
   knobTarget(dev) {
@@ -447,7 +471,7 @@ export default class App {
     v.inst = !!track?.inst;
     v.plays = !!track?.notes;
     let here = new Set((track?.notes || []).flatMap(n => n.m.map(m => m.g)));
-    v.scopes = ['Whole track', ...song.groups.filter(g => here.has(g.id)).map(g => g.name)];
+    v.scopes = ['Whole track', ...song.patterns.filter(g => here.has(g.id)).map(g => g.name)];
     if (!v.scopes.includes(state.arpScope)) state.arpScope = 'Whole track';
     v.scopeList = v.scopes.map((name, i) => this.vm('scope' + i, { name }));
     v.arp = v.synth ? this.arp() : null;
@@ -457,19 +481,19 @@ export default class App {
       let el = document.getElementById('arpScope');
       if (el) el.selectedIndex = v.scopes.indexOf(state.arpScope);
     });
-    let segs = (key, names, value) => names.map(name => this.vm(key + name, { name, cls: name === value ? 'bg-(--ink) text-white' : 'hover:bg-white' }));
+    let segs = (key, base, names, value) => names.map(name => this.vm(key + name, { name, cls: `${bem(base, { '': name })} ${name === value ? 'bg-(--ink) text-white' : 'hover:bg-white'}` }));
     let s = track?.synth;
     v.knobs = {};
     for (let [dev, ks] of Object.entries(KNOBS)) {
       let target = this.knobTarget(dev);
       if (!['out', 'inst'].includes(dev) && !v.synth) target = null;
-      v.knobs[dev] = target ? ks.map(k => this.vm(`k${dev}.${k.id}`, { dev, id: k.id, label: k.label, value: k.fmt(target[k.id]), svg: knobSvg(k.to(target[k.id])), tip: `${k.label}: ${k.fmt(target[k.id])}. Drag, or double-click to reset.` })) : [];
+      v.knobs[dev] = target ? ks.map(k => this.vm(`k${dev}.${k.id}`, { dev, id: k.id, label: k.label, cls: bem(RACK[dev] + '-knob', { '': k.label }), value: k.fmt(target[k.id]), svg: knobSvg(k.to(target[k.id])), tip: `${k.label}: ${k.fmt(target[k.id])}. Drag, or double-click to reset.` })) : [];
     }
     if (!v.synth) return;
-    v.modes = segs('mode', ['Up', 'Down', 'Both', 'Random'], v.arp.mode);
-    v.w1 = segs('w1', ['Saw', 'Square', 'Sine'], s.w1);
-    v.w2 = segs('w2', ['Saw', 'Square', 'Sine'], s.w2);
-    v.ft = segs('ft', ['Low', 'Band', 'High'], s.ft);
+    v.modes = segs('mode', 'Arpeggiator-mode', ['Up', 'Down', 'Both', 'Random'], v.arp.mode);
+    v.w1 = segs('w1', 'Osc1-wave', ['Saw', 'Square', 'Sine'], s.w1);
+    v.w2 = segs('w2', 'Osc2-wave', ['Saw', 'Square', 'Sine'], s.w2);
+    v.ft = segs('ft', 'Filter-type', ['Low', 'Band', 'High'], s.ft);
     v.filterSvg = screenSvg(filterPath(s));
     v.envSvg = screenSvg(envPath(s));
   }
@@ -482,12 +506,12 @@ export default class App {
     if (state.menu === 'sounds' && !track?.notes) state.menu = '';
     if (state.menu !== 'sounds') return;
     let font = SoundFont.find(state.fontId);
-    let tab = (id, name) => this.vm('font' + id, { id, name, cls: id === (font?.id || '') ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--dim) hover:bg-(--line) hover:text-white' });
+    let tab = (id, name) => this.vm('font' + id, { id, name, cls: bem('SoundPicker-font', { '': name }) + ' ' + (id === (font?.id || '') ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--dim) hover:bg-(--line) hover:text-white') });
     v.fonts = [tab('', plain), ...SoundFont.all().map(f => tab(f.id, f.name))];
     v.fontOpen = !!font;
     v.presets = !font ? [] : SoundFont.catalog(font, drums, state.soundQuery).map(x => this.vm(`sf${font.id}.${x.bank}.${x.prog}`, {
       bank: x.bank, prog: x.prog, name: x.name, head: x.head,
-      cls: inst?.font === font.id && inst.bank === x.bank && inst.prog === x.prog ? 'bg-(--ivory) text-(--ink) font-semibold' : 'hover:bg-(--line)',
+      cls: `${bem('SoundPicker-preset', { '': x.name })} ${inst?.font === font.id && inst.bank === x.bank && inst.prog === x.prog ? 'bg-(--ivory) text-(--ink) font-semibold' : 'hover:bg-(--line)'}`,
     }));
     v.soundNote = !font ? `${plain}: shape the sound with the controls below.` : !font.presets ? (this.fontError || 'Opening…') : v.presets.length ? '' : state.soundQuery ? 'No instrument matches.' : drums ? 'This SoundFont has no drum kits.' : 'This SoundFont has only drum kits.';
   }
@@ -924,7 +948,7 @@ export default class App {
   }
 
   openSong(song) {
-    if (!Array.isArray(song?.tracks) || !Array.isArray(song.groups) || !song.key) throw new Error("That isn't a Sin song");
+    if (!Array.isArray(song?.tracks) || !Array.isArray(song.patterns || song.groups) || !song.key) throw new Error("That isn't a Sin song");
     this.halt();
     this.pos = 0;
     this.state.view.bar = 0;
@@ -1010,6 +1034,7 @@ export default class App {
   redo(base, fn) {
     this.state.song = JSON.parse(base);
     fn(this.state.song);
+    G.sync(this.state.song);
     this.refresh();
   }
 
@@ -1108,7 +1133,7 @@ export default class App {
     }
     if (mod) {
       if (k === 'arrowup' || k === 'arrowdown') return run('transpose', (k === 'arrowup' ? 1 : -1) * (ev.shiftKey ? 12 : 1));
-      let map = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', a: 'selectAll', g: 'group', y: 'redo', z: ev.shiftKey ? 'redo' : 'undo' };
+      let map = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate', a: 'selectAll', g: 'pattern', y: 'redo', z: ev.shiftKey ? 'redo' : 'undo' };
       if (map[k]) run(map[k]);
       return;
     }
@@ -1295,9 +1320,9 @@ export default class App {
       let copy = track.notes && G.copies(this.song).filter(c => c.track === id && c.s <= u && u < c.e);
       if (copy?.length) {
         // Overlapping copies are drawn in rows, so pick the one nearest the pointer.
-        let r = ev.target.closest('.lane')?.getBoundingClientRect(), groups = [...new Set(G.copies(this.song).filter(c => c.track === id).map(c => c.g))];
-        let row = r ? ((ev.clientY - r.top - 6) / 24) * Math.max(3, groups.length) : 0;
-        copy = copy.sort((a, b) => Math.abs(groups.indexOf(a.g) + 0.5 - row) - Math.abs(groups.indexOf(b.g) + 0.5 - row))[0];
+        let r = ev.target.closest('.lane')?.getBoundingClientRect(), pats = [...new Set(G.copies(this.song).filter(c => c.track === id).map(c => c.g))];
+        let row = r ? ((ev.clientY - r.top - 6) / 24) * Math.max(3, pats.length) : 0;
+        copy = copy.sort((a, b) => Math.abs(pats.indexOf(a.g) + 0.5 - row) - Math.abs(pats.indexOf(b.g) + 0.5 - row))[0];
       } else copy = null;
       if (clip) {
         this.select([], null);
@@ -1486,22 +1511,22 @@ export default class App {
 
     reverse: () => this.edit(G.reverse),
 
-    // Turns the arpeggiator on or off for the selected group. Loose notes become a group first.
+    // Turns the arpeggiator on or off for the selected pattern. Loose notes become a pattern first.
     arpeggiate: () => {
       if (this.track?.type !== 'synth') return this.say('Arpeggios work on synth tracks.');
       if (!this.sel.size) return this.say('Select some notes to arpeggiate.');
-      if (!this.focus) this.select(this.sel, G.group(this.song, this.sel));
-      let g = this.song.groups.find(g => g.id === this.focus.g);
+      if (!this.focus) this.select(this.sel, G.pattern(this.song, this.sel));
+      let g = this.song.patterns.find(g => g.id === this.focus.g);
       g.arp.on = !g.arp.on;
       this.state.arpScope = g.name;
       this.commit();
     },
 
-    /* Groups */
+    /* Patterns */
 
-    group: () => {
-      if (!this.sel.size) return this.say('Select some notes to group.');
-      this.select(this.sel, G.group(this.song, this.sel));
+    pattern: () => {
+      if (!this.sel.size) return this.say('Select some notes to make a pattern.');
+      this.select(this.sel, G.pattern(this.song, this.sel));
       this.commit();
     },
 
@@ -1511,7 +1536,7 @@ export default class App {
       this.refresh();
     },
 
-    goToGroup: id => {
+    goToPattern: id => {
       let c = G.copies(this.song, id)[0];
       if (c) this.selectCopy(c);
       this.refresh();
@@ -1525,7 +1550,28 @@ export default class App {
       this.commit();
     },
 
-    forkGroup: () => {
+    // Reverses, transposes (by a step in the key, or a semitone) or crops the focused copy. It becomes a variation of
+    // another copy, and goes on following it.
+    varyCopy: (what, by) => {
+      if (!this.focus) return;
+      let focus = this.focus, err = G.reshape(this.song, focus, {});
+      if (err) return this.say(err);
+      let V = G.shapeOf(this.song, focus.g, focus.c), src = G.copies(this.song, focus.g).find(c => c.c === V.src);
+      let base = Math.min(...src.notes.map(n => n.s)), step = Math.max(this.snap, 2), o = {};
+      let inKey = this.state.stayInKey && this.track?.type === 'synth';
+      if (what === 'rev') o.rev = !V.rev;
+      if (what === 'tr') inKey ? (o.steps = (V.steps || 0) + by) : (o.semis = (V.semis || 0) + by);
+      // Start and end are the copy's as it plays, so backwards they crop the other end of the source.
+      if (what === (V.rev ? 'end' : 'start')) o.from = V.from - base + (V.rev ? -by : by) * step;
+      if (what === (V.rev ? 'start' : 'end')) o.to = V.to - base + (V.rev ? -by : by) * step;
+      err = G.reshape(this.song, focus, o);
+      if (err) this.say(err);
+      let c = G.copies(this.song, focus.g).find(c => c.c === focus.c);
+      this.select(c.notes.map(n => n.id), focus);
+      this.commit();
+    },
+
+    forkPattern: () => {
       if (!this.focus) return;
       let made = G.fork(this.song, this.focus);
       let c = G.copies(this.song, made.g)[0];
@@ -1533,18 +1579,18 @@ export default class App {
       this.commit();
     },
 
-    ungroup: () => {
+    unlinkCopy: () => {
       if (!this.focus) return;
-      G.ungroup(this.song, this.focus);
+      G.unlink(this.song, this.focus);
       this.select(this.sel);
       this.commit();
     },
 
-    renameGroup: () => {
-      let g = this.state.v.group;
+    renamePattern: () => {
+      let g = this.state.v.pattern;
       if (!g) return;
-      let others = { groups: this.song.groups.filter(x => x !== g) };
-      g.name = G.uniqueName(others, g.name.trim() || 'Group');
+      let others = { patterns: this.song.patterns.filter(x => x !== g) };
+      g.name = G.uniqueName(others, g.name.trim() || 'Pattern');
       this.state.arpScope = g.name;
       this.commit();
     },

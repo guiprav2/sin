@@ -7,7 +7,8 @@ Sin runs in the browser. Write a riff once and have every copy follow your edits
 ![Sin with Night Errand open: the arrangement on top, the note editor below it, and the sound controls at the bottom](media/screenshot.png)
 
 - [Get started](#get-started)
-- [Features, and what they do for you](#features-and-what-they-do-for-you)
+- [The tour, and what each feature does for you](#the-tour-and-what-each-feature-does-for-you)
+  - [Part 1: Meet Sin](#part-1-meet-sin) · [Part 2: Chords and the synth](#part-2-chords-and-the-synth) · [Part 3: A melody and its variations](#part-3-a-melody-and-its-variations) · [Part 4: The agent joins in](#part-4-the-agent-joins-in)
 - [The harness bridge: jamming with an agent](#the-harness-bridge-jamming-with-an-agent)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Good to know](#good-to-know)
@@ -23,55 +24,19 @@ npx serve -s .
 
 Press **Space**. Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs); open them with **Song → Open song file**.
 
-## Features, and what they do for you
+## The tour, and what each feature does for you
 
-### Linked groups: write it once, change it everywhere
+Four short videos build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. After each video comes a reference for the features it shows. The finished song is in [`songs/`](songs), so you can open it and pick it apart.
 
-Select some notes, press **Group**, and place copies wherever you want them.
+### Part 1: Meet Sin
 
-| Feature | What it does for you |
-|---|---|
-| **Synced copies** | Fix a wrong note in one chorus and it's fixed in all of them. You never hunt down duplicates. |
-| **Place copy at playhead** | Build a whole song out of a few ideas, quickly. |
-| **Overlapping groups** | The end of a riff can also be the start of its answer. Phrases share notes, as they do in real music, and edits reach the copies of both. |
-| **Create new group from this** | Keep the idea, lose the link. Make the last chorus different without disturbing the others. |
-| **Ungroup this copy** | Turn one copy back into ordinary notes and leave the rest synced. |
-| **Move or delete a whole copy** | Rearranging stays local: moving one verse doesn't drag the others along. |
-| **Colors and names** | See the song's structure at a glance, and what an edit will affect before you make it. |
+[![Part 1 of 4: Meet Sin (5 min)](docs/tour/sin-tour-1-meet-sin.jpg)](docs/tour/sin-tour-1-meet-sin.mp4)
 
-The rule to remember: **editing the notes changes every copy, and moving or deleting a whole copy changes only that one.**
+A look around with the finished song playing, then a blank song: a heartbeat drawn on the drums note by note, turned into a pattern, copied across eight bars, and edited once to change every copy.
 
-### Music theory, built in
+**Around the screen:** the tracks and the whole song in miniature at the top, the selected track's notes in the middle, and its sound along the bottom. The display shows where the playhead is, the tempo, the meter and the key. The loop button repeats the bars under the yellow line.
 
-| Feature | What it does for you |
-|---|---|
-| **Key and scale** | Major, minor, dorian, phrygian, lydian, mixolydian and harmonic minor, with the scale shaded in the note editor. You can see which notes will fit. |
-| **Scale only** | Notes you draw or drag land in the key, so experiments rarely sound wrong. Turn it off when you want the wrong note. |
-| **Transpose** | Shift a phrase by a step or an octave. Steps can stay in the key, so a melody keeps its shape *and* its mood. |
-| **Chord names** | Sin reads the chord in each bar, so you know what you wrote and what you're soloing over. |
-| **Reverse** | Flip a phrase in time. A cheap, reliable way to get a second idea out of the first. |
-| **Meter** | 2/4 to 7/4, for waltzes and odd grooves. |
-
-### Arpeggios as an effect
-
-Switch the arpeggiator on for one group or a whole track, and held chords play as patterns: up, down, both ways or random, over one to four octaves.
-
-**Your chords stay chords.** The pattern is made during playback, so you can change its speed, reshape the harmony under it or switch it off, and the notes you wrote are still there. A faint preview shows what will sound.
-
-### Mono and glide: notes that join
-
-Switch **Mono** on in an instrument's rack, and the track plays one note at a time, the way a voice, a flute or an ocarina does. When a note starts as the last one ends, it's slurred to, the way a player connects notes:
-
-- **If both notes come from the same recording,** the sounding note just changes pitch. Nothing new starts, so nothing can click.
-- **If they come from different recordings** (some instruments are recorded separately every few notes), the old note fades out as the new one fades in, and the new note skips its attack.
-
-Either way, the tiny gap you'd otherwise hear at every note, where one sample stops and the next is still fading in, is gone.
-
-**Glide** adds a slide in pitch from each note into the next. A few tens of milliseconds sounds like a singer connecting notes; much faster than that, the slide can sound like a little snap at the start of each note.
-
-**To write a slur,** make the notes touch, or overlap them a little. A gap between them still sounds as a breath.
-
-### Writing and editing notes
+#### Writing and editing notes
 
 | Feature | What it does for you |
 |---|---|
@@ -84,7 +49,41 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 | **Zoom and scroll** | Go from two bars of detail to sixteen bars of context. |
 | **Undo and redo** | Up to 200 steps, agent edits included. Try the bold thing. |
 
-### Sounds
+#### Linked patterns: write it once, change it everywhere
+
+Select some notes, press **Pattern**, and place copies wherever you want them.
+
+| Feature | What it does for you |
+|---|---|
+| **Synced copies** | Fix a wrong note in one chorus and it's fixed in all of them. You never hunt down duplicates. |
+| **Place copy at playhead** | Build a whole song out of a few ideas, quickly. |
+| **Variations** | Reverse a copy, transpose it (by steps in the key, or semitones) or crop it to part of the pattern, and it stays linked. Rewrite the original and the backwards, higher or shorter answer follows. Edits made in a variation go back to the original too. |
+| **Overlapping patterns** | The end of a riff can also be the start of its answer. Phrases share notes, as they do in real music, and edits reach the copies of both. |
+| **Create new pattern from this** | Keep the idea, lose the link. Make the last chorus different without disturbing the others. |
+| **Unlink this copy** | Turn one copy back into ordinary notes and leave the rest synced. |
+| **Move or delete a whole copy** | Rearranging stays local: moving one verse doesn't drag the others along. |
+| **Colors and names** | See the song's structure at a glance, and what an edit will affect before you make it. |
+
+The rule to remember: **editing the notes changes every copy, and moving or deleting a whole copy changes only that one.**
+
+### Part 2: Chords and the synth
+
+[![Part 2 of 4: Chords and the synth (4 min)](docs/tour/sin-tour-2-chords-and-the-synth.jpg)](docs/tour/sin-tour-2-chords-and-the-synth.mp4)
+
+A pad of slow chords, drawn by hand and named by Sin, then the built-in synth: waveforms, tuning, the filter, the envelope, volume, delay and reverb, each turned while the chords play so you hear what it does.
+
+#### Music theory, built in
+
+| Feature | What it does for you |
+|---|---|
+| **Key and scale** | Major, minor, dorian, phrygian, lydian, mixolydian and harmonic minor, with the scale shaded in the note editor. You can see which notes will fit. |
+| **Scale only** | Notes you draw or drag land in the key, so experiments rarely sound wrong. Turn it off when you want the wrong note. |
+| **Transpose** | Shift a phrase by a step or an octave. Steps can stay in the key, so a melody keeps its shape *and* its mood. |
+| **Chord names** | Sin reads the chord in each bar, so you know what you wrote and what you're soloing over. |
+| **Reverse** | Flip a phrase in time. A cheap, reliable way to get a second idea out of the first. |
+| **Meter** | 2/4 to 7/4, for waltzes and odd grooves. |
+
+#### Sounds
 
 | Feature | What it does for you |
 |---|---|
@@ -98,7 +97,42 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 | **Volume, delay and reverb per track** | Give each part its own place in the mix. Delay follows the tempo. |
 | **Mute and solo** | Hear one part alone, or the song without it. |
 
-### Arranging, recording and media
+### Part 3: A melody and its variations
+
+[![Part 3 of 4: A melody and its variations (5 min)](docs/tour/sin-tour-3-a-melody-and-its-variations.jpg)](docs/tour/sin-tour-3-a-melody-and-its-variations.mp4)
+
+A music box melody, copied as variations that are transposed, reversed and cropped, and still follow every edit to the original. Edits made inside a variation flow back too. Then one copy is forked into a pattern of its own, another is unlinked into plain notes, and the [harness bridge](#the-harness-bridge-jamming-with-an-agent) gets its first mention.
+
+#### Variations
+
+**To make a variation,** select a copy that isn't the only one and use **Reverse**, **Transpose** or **Crop** under its name. It becomes a variation of another copy, its source. Cropping only trims: what's left stays where it was. A variation made from a variation keeps its shape. If you delete a variation's source, it follows another copy; if none is left, it becomes a pattern of its own.
+
+### Part 4: The agent joins in
+
+[![Part 4 of 4: The agent joins in (8 min)](docs/tour/sin-tour-4-the-agent-joins-in.jpg)](docs/tour/sin-tour-4-the-agent-joins-in.mp4)
+
+Over the bridge, the agent writes a bass with two deliberate mistakes and fixes them, a harp for the arpeggiator, and a cello for mono and glide. Then solo and mute, more of the editor, the letter-key piano, undo and redo, and exporting the song.
+
+#### Arpeggios as an effect
+
+Switch the arpeggiator on for one pattern or a whole track, and held chords play as broken chords: up, down, both ways or random, over one to four octaves.
+
+**Your chords stay chords.** The pattern is made during playback, so you can change its speed, reshape the harmony under it or switch it off, and the notes you wrote are still there. A faint preview shows what will sound.
+
+#### Mono and glide: notes that join
+
+Switch **Mono** on in an instrument's rack, and the track plays one note at a time, the way a voice, a flute or an ocarina does. When a note starts as the last one ends, it's slurred to, the way a player connects notes:
+
+- **If both notes come from the same recording,** the sounding note just changes pitch. Nothing new starts, so nothing can click.
+- **If they come from different recordings** (some instruments are recorded separately every few notes), the old note fades out as the new one fades in, and the new note skips its attack.
+
+Either way, the tiny gap you'd otherwise hear at every note, where one sample stops and the next is still fading in, is gone.
+
+**Glide** adds a slide in pitch from each note into the next. A few tens of milliseconds sounds like a singer connecting notes; much faster than that, the slide can sound like a little snap at the start of each note.
+
+**To write a slur,** make the notes touch, or overlap them a little. A gap between them still sounds as a breath.
+
+#### Arranging, recording and media
 
 | Feature | What it does for you |
 |---|---|
@@ -110,7 +144,7 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 | **Audio clips** | Drop in a file and it lines up with the beat, with its waveform showing. |
 | **Video clips** | Drop in a video and it plays in sync: score a scene while you watch it. |
 
-### Saving and sharing
+#### Saving and sharing
 
 | Feature | What it does for you |
 |---|---|
@@ -121,7 +155,7 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 
 ## The harness bridge: jamming with an agent
 
-Most AI music tools take a prompt and hand back a finished recording. **The bridge puts the agent inside your session instead.** It works on the same notes, groups, sounds and mixer you do, so everything it makes is yours to open up, change or undo.
+Most AI music tools take a prompt and hand back a finished recording. **The bridge puts the agent inside your session instead.** It works on the same notes, patterns, sounds and mixer you do, so everything it makes is yours to open up, change or undo.
 
 ### Why work this way
 
@@ -149,24 +183,26 @@ Then point any agent that can run commands at this folder. For example:
 
 | You say | What the agent can do |
 |---|---|
-| "Make the bass funkier" | Pick a slap bass and write a syncopated line over your chords as a linked group, in one undo step |
+| "Make the bass funkier" | Pick a slap bass and write a syncopated line over your chords as a linked pattern, in one undo step |
 | "Match the drums" | Read the new bass, lock the kick to it, and add ghost notes and fills |
 | "Undo the funky funk" | Take back the whole thing at once |
-| "Give me four versions of this" | Fork your selection into separate groups to compare |
+| "Give me four versions of this" | Fork your selection into separate patterns to compare |
+| "Answer the riff with itself, backwards and a third up" | Place a reversed, transposed variation that keeps following the riff |
 | "Compose something, and let me hear it being written" | Start a loop and add parts bar by bar |
 | "The lead's getting lost" | Export each track, measure its loudness and rebalance |
+| "Show me how variations work" | Build a short song step by step, pointing at each control it uses and saying why |
 
 The songs in [`songs/`](songs) came out of sessions like these.
 
 ### A good agent loop
 
-1. **Look.** `state.get` returns the song, tracks, groups, playback and the user's selection.
+1. **Look.** `state.get` returns the song, tracks, patterns, playback and the user's selection.
 2. **Read.** `notes.list` shows the parts that matter. Trust the notes over the key setting: changing the key doesn't move them.
 3. **Write.** Send related edits as one `batch`. It's all or nothing, so a mistake leaves the song as it was.
 4. **Check.** Export and measure the levels, but not while the user's listening: rendering is heavy, and it happens in their tab.
 5. **Say what changed,** and let the user judge.
 
-Two habits help: save `song.get` to a file before replacing a song, and use groups for anything that repeats, so the user can edit it easily later.
+Two habits help: save `song.get` to a file before replacing a song, and use patterns for anything that repeats, so the user can edit it easily later.
 
 ### Commands
 
@@ -180,7 +216,7 @@ node bin/sin.mjs batch - <<'JSON'
 {"ops": [
   {"op": "track.add", "args": {"type": "synth", "name": "Pad", "rev": 0.5}},
   {"op": "sound.set", "args": {"track": "Pad", "font": "generaluser", "bank": 0, "prog": 89}},
-  {"op": "notes.add", "args": {"track": "Pad", "group": "Pad chords", "notes": [
+  {"op": "notes.add", "args": {"track": "Pad", "pattern": "Pad chords", "notes": [
     {"p": "A3", "s": "1.1", "d": 32}, {"p": "C4", "s": "1.1", "d": 32}, {"p": "E4", "s": "1.1", "d": 32}
   ]}}
 ]}
@@ -189,18 +225,48 @@ JSON
 
 - **Times** are in ticks, 8 to a quarter note, or `"bar.beat.sixteenth"` strings such as `"5.1"`.
 - **Pitches** are MIDI numbers or names such as `"A4"`.
-- **Tracks and groups** go by name or id.
-- **Notes** are chosen by `ids`, by group `copy`, or by range (`track`, `from`, `to`, `lo`, `hi`). With none of those, an edit applies to the user's selection.
+- **Tracks and patterns** go by name or id.
+- **Notes** are chosen by `ids`, by pattern `copy`, or by range (`track`, `from`, `to`, `lo`, `hi`). With none of those, an edit applies to the user's selection.
 
 | Family | Covers |
 |---|---|
-| `state` `ui` `view` | Overview, on-screen messages, scrolling, zoom, tools and snap |
+| `state` `ui` `view` | Overview, on-screen messages and tooltips, scrolling, zoom, tools and snap |
 | `song` `history` | Name, tempo, meter, key, new, open, export, undo and redo |
 | `transport` `keys` | Play, pause, stop, seek, loop, record, and playing keys live |
 | `track` `sound` `arp` | Tracks, mixer, instruments, synth knobs and arpeggios |
-| `notes` `group` | Writing, every note edit, and linked groups |
+| `notes` `pattern` | Writing, every note edit, linked patterns and their variations |
 | `media` `clip` | Audio and video |
 | `batch` `ops` `ping` | Combining, discovering and testing |
+
+### Pointing at things
+
+An agent can explain what it's doing as it does it. `ui.tip` puts a box of text beside any part of the page, rings that part in red, and scrolls it into view:
+
+```sh
+node bin/sin.mjs ui.tip '{"target":"Pattern-reverse","title":"Reverse","text":"This copy now plays backwards, and still follows the riff."}'
+node bin/sin.mjs ui.tip '{"target":"PianoRoll-note--priff-t64-n60","text":"Watch this note","duration":4,"wait":true}'
+node bin/sin.mjs ui.untip                              # hides every tip; {"id": 3} hides one
+node bin/sin.mjs ui.targets '{"prefix":"Transport-"}'  # what there is to point at right now
+```
+
+- **A tip stays until `ui.untip`,** unless it has a `duration` in seconds. Add `wait: true` to get the answer only once the tip's gone, which paces a walkthrough.
+- **`side`** is `auto` (the default), `top`, `bottom`, `left` or `right`. Several tips can show at once. Passing an existing `id` replaces that tip.
+- **The target is brought into view first,** even when it isn't on the page yet. A note on another track selects that track, and a note past the bars or pitches shown scrolls the note editor to it. A menu item opens its menu. A tip whose target later scrolls away hides until it's back.
+- **`target` can also be any CSS selector,** such as `#lcd`.
+
+Every part of the page has a semantic class, `Block-element--modifiers`. Names inside modifiers are snake_case: a track called "Deck A" is `trdeck_a`. Numbers are ticks (`t`), MIDI pitches (`n`) and bar numbers (`b`).
+
+| Class | Points at |
+|---|---|
+| `Transport-play`, `Display-tempo`, `NoteTools-draw`, `SongMenu-item--save` | Buttons, fields and menu items |
+| `TracksList-track--trlead`, `-name`, `-mute`, `-solo`, `-lane` (same modifier) | A track's row and its parts |
+| `TracksList-track--trlead-t128` | A spot in a track's lane, at tick 128 |
+| `TracksList-clip--trvocal-ctake_wav-t64` | A clip |
+| `PianoRoll-note--priff-t64-n60` | A note: pattern Riff (left out for notes outside patterns), tick 64, pitch 60 |
+| `PianoRoll-spot--trlead-t64-n60` | Where a note would go, to show where you're about to draw |
+| `PianoRoll-key--n60`, `PianoRoll-bar--b5`, `PianoRoll-copy--priff-t64` | A piano key, a bar number, a pattern bar above the notes |
+| `Pattern-reverse`, `Pattern-cropStart--crop`, `PatternList-item--priff` | Pattern controls, which show while a copy is selected |
+| `Filter-knob--cutoff`, `Osc1-wave--saw`, `Arpeggiator-mode--up` | Rack controls, which show for the selected track's kind |
 
 ### Over HTTP
 
@@ -249,7 +315,7 @@ On a Mac, use Cmd for Ctrl.
 | Home | Back to start | Ctrl+Shift+Z, Ctrl+Y | Redo |
 | 1 / 2 / 3 | Select / draw / erase | Ctrl+C / X / V | Copy / cut / paste |
 | ← → | Nudge in time | Ctrl+D | Duplicate |
-| Ctrl+↑ ↓ | Transpose a step | Ctrl+G | Group |
+| Ctrl+↑ ↓ | Transpose a step | Ctrl+G | Make a pattern |
 | Ctrl+Shift+↑ ↓ | Transpose an octave | Ctrl+A | Select the track's notes |
 | Esc | Clear the selection | Delete | Delete the selection |
 
@@ -285,7 +351,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `pages/ref.html` | The original static design, for reference |
 | `controllers/App.js` | Editing, playback, recording and everything on screen |
 | `lib/encode.js` | WAV, MP3 and OGG export (MP3 and OGG through `lib/vendor/wasm-media-encoders`, WebAssembly builds of LAME and libvorbis) |
-| `lib/groups.js` | Linked groups |
+| `lib/patterns.js` | Linked patterns and variations |
 | `lib/music.js` | Scales, chords and arpeggios |
 | `lib/engine.js` | Synth, drums, mixer and effects |
 | `lib/soundfont.js` | SF2 and SF3 loading and playback |

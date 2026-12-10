@@ -1,3 +1,5 @@
+For this app's usage instructions, see README.md.
+
 # Webfoundry Agents Guide (`AGENTS.md`)
 
 This guide explains how **projects inside Webfoundry** are structured and how to use its features.
@@ -563,6 +565,7 @@ other/issues.js edit <id>
 
 An external harness can do everything a user can in the open Sin page. Operations live in `lib/harness.js`: when you add a user feature, add its operation there too.
 
+* Give every new part of the page a semantic class (see "Pointing at things" in README.md), so `ui.tip` can point at it.
 * `npm run bridge` starts it (`127.0.0.1:8786`, local only). The page connects by itself while it's running in preview, and the newest page answers.
 * `node bin/sin.mjs ops` lists the operations. `node bin/sin.mjs notes.add '{"track":"Lead","notes":[{"p":"A4","s":"1.1","d":8}]}'` runs one; `-` reads the args from stdin.
 * Start with `state.get`: it includes what the user has selected. Each call is one undo step; `batch` makes several calls one step, all or nothing.
