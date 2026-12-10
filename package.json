@@ -2,6 +2,11 @@
   "name": "sin",
   "private": true,
   "type": "module",
-  "scripts": { "bridge": "node bin/bridge.mjs" },
-  "dependencies": { "ws": "^8.23.0" }
+  "scripts": {
+    "start": "node bin/start.mjs",
+    "bridge": "node bin/bridge.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  }
 }

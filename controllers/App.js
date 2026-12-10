@@ -7,7 +7,7 @@ import * as Bridge from '../lib/bridge.js';
 import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
-import { Tips, bem } from '../lib/tips.js';
+import { Tips, bem, touched } from '../lib/tips.js';
 
 let ROWS = 20;
 // A variation's shape in a few characters: ⇄ backwards, +2 steps, -12st semitones, ✂ cropped.
@@ -1159,12 +1159,21 @@ export default class App {
     d.update();
   };
 
+  // Remembers the last part of the page the user pressed, so a harness can tell what "this" is.
+  onTouch = ev => {
+    let t = touched(ev.target);
+    if (!t) return;
+    this.touched = { ...t, at: Date.now() };
+    Bridge.emit('touch', t);
+  };
+
   actions = {
     init: () => {
       addEventListener('keydown', this.onKey);
       addEventListener('keyup', this.onKeyUp);
       addEventListener('blur', this.onBlur);
       addEventListener('pointerdown', this.onOutside);
+      addEventListener('pointerdown', this.onTouch, true);
       // Not passive, so scrolling the notes doesn't scroll the page.
       document.getElementById('notes')?.addEventListener('wheel', ev => { ev.preventDefault(); post('app.wheel', ev); }, { passive: false });
       this.refresh();
@@ -1177,6 +1186,7 @@ export default class App {
       removeEventListener('keyup', this.onKeyUp);
       removeEventListener('blur', this.onBlur);
       removeEventListener('pointerdown', this.onOutside);
+      removeEventListener('pointerdown', this.onTouch, true);
       this.halt();
       Bridge.stop();
     },

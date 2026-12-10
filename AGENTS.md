@@ -1,4 +1,4 @@
-For this app's usage instructions, see README.md.
+For this app's usage instructions, see README.md. To run Sin, or when asked to "start everything up", follow "Starting everything up (for agents)" in README.md: it's `npm start`, run in the background, and needs no Webfoundry. The Webfoundry guide below is for editing Sin's pages.
 
 # Webfoundry Agents Guide (`AGENTS.md`)
 
@@ -566,8 +566,9 @@ other/issues.js edit <id>
 An external harness can do everything a user can in the open Sin page. Operations live in `lib/harness.js`: when you add a user feature, add its operation there too.
 
 * Give every new part of the page a semantic class (see "Pointing at things" in README.md), so `ui.tip` can point at it.
-* `npm run bridge` starts it (`127.0.0.1:8786`, local only). The page connects by itself while it's running in preview, and the newest page answers.
+* `npm start` serves Sin on `localhost:8780` and starts the bridge (`127.0.0.1:8786`, local only); `npm run bridge` starts only the bridge. The page connects by itself, from `localhost` or Webfoundry's preview, and the newest page answers.
 * `node bin/sin.mjs ops` lists the operations. `node bin/sin.mjs notes.add '{"track":"Lead","notes":[{"p":"A4","s":"1.1","d":8}]}'` runs one; `-` reads the args from stdin.
+* **Compose with named patterns by default, to keep song files tidy.** Every musical idea that repeats or could repeat (a beat, a riff, a chord progression, a bass line, a fill) goes in a pattern with a short, descriptive, unique name, like "Verse beat" or "Chorus chords", never "Pattern 1". Write it once (`notes.add` with `pattern`, or `pattern.create` from notes), then repeat it with `pattern.place` copies. For an answer or a build, make a variation (reverse, transpose or crop, through `pattern.place` or `pattern.vary`) rather than writing near-duplicate notes, so later edits reach every copy. When one copy must really differ, `pattern.fork` it under a new name. Plain notes are for true one-offs, like a final hit. Don't paste duplicated notes, and if a song you're working on has repeated plain notes, offer to turn them into patterns.
 * Start with `state.get`: it includes what the user has selected. Each call is one undo step; `batch` makes several calls one step, all or nothing.
 * Files go through `/file`: `curl -o song.wav 'localhost:8786/file?op=song.exportWav&tracks=Lead,Bass'`, `curl --data-binary @x.wav -H 'content-type: audio/wav' 'localhost:8786/file?op=media.import&name=x.wav'`.
 * `GET /events?since=<ms>` says what the user's been doing. Playback needs the user to have clicked the page once since it loaded.

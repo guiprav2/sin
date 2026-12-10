@@ -16,13 +16,33 @@ Sin runs in the browser. Write a riff once and have every copy follow your edits
 
 ## Get started
 
-Open the project in Webfoundry and press **Preview**, or serve the folder yourself:
+You need [Node.js](https://nodejs.org) 18 or newer, and a browser.
 
 ```sh
-npx serve -s .
+git clone https://github.com/guiprav2/sin.git
+cd sin
 ```
 
-Press **Space**. Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs); open them with **Song → Open song file**.
+**With an agent (recommended).** Open your favorite coding harness in the folder (Sin works best with [Claude Code](https://claude.com/claude-code)) and ask it to:
+
+> start everything up
+
+It serves Sin, starts the [harness bridge](#the-harness-bridge-jamming-with-an-agent) and opens Sin in your browser. **Click the page once**, because browsers won't play sound until you do, and press **Space**. Then just say what you want to hear.
+
+**On your own.** Run `npm start`. It does the same, and Ctrl+C stops it.
+
+Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs), including *Lantern in the Fog* from the tour below; open them with **Song → Open song file**.
+
+### Starting everything up (for agents)
+
+When the user asks to start Sin, or to "start everything up":
+
+1. Run `npm start` from the repository root **in the background**: it keeps running. The first run installs dependencies by itself. It serves the app on `http://localhost:8780`, starts the bridge on `127.0.0.1:8786`, and opens the browser. If something already runs on either port, it says so and reuses it.
+2. Wait for the line `Sin is at http://localhost:8780/`, then run `node bin/sin.mjs ping` every few seconds until it prints `pong` (the page connects within a few seconds of opening). If no browser opened, give the user the URL.
+3. Tell the user to click the page once, so the browser allows sound.
+4. Run `node bin/sin.mjs ops` and `node bin/sin.mjs state.get`, and read [The harness bridge](#the-harness-bridge-jamming-with-an-agent) below before changing anything. You're ready to jam.
+
+Ports can be changed with `SIN_PORT` and `SIN_BRIDGE_PORT`, and `SIN_OPEN=0` skips opening the browser.
 
 ## The tour, and what each feature does for you
 
@@ -168,12 +188,9 @@ Most AI music tools take a prompt and hand back a finished recording. **The brid
 
 ### Connect one
 
-```sh
-npm install       # the first time
-npm run bridge
-```
+`npm start` starts the bridge along with Sin (see [Get started](#get-started)). To run only the bridge, for a copy of Sin you serve some other way on `localhost`, use `npm run bridge`.
 
-Keep Sin open in Webfoundry's preview or on `localhost`, and it connects within a few seconds. **Click the page once**, because browsers won't play sound until you do. If several Sin pages are open, the newest one answers.
+Sin connects within a few seconds. **Click the page once**, because browsers won't play sound until you do. If several Sin pages are open, the newest one answers.
 
 Then point any agent that can run commands at this folder. For example:
 
@@ -193,6 +210,23 @@ Then point any agent that can run commands at this folder. For example:
 | "Show me how variations work" | Build a short song step by step, pointing at each control it uses and saying why |
 
 The songs in [`songs/`](songs) came out of sessions like these.
+
+### Ask it to show you around
+
+The agent can point at anything on the page and explain it: a box of text appears beside the control, note or bar it's talking about, with a red ring around it, and the page scrolls to it first. Pair that with the agent turning the knob or playing the notes while the loop runs, and you see *and* hear what each thing does. The [tour videos](#the-tour-and-what-each-feature-does-for-you) were made exactly this way, with an agent driving Sin over the bridge.
+
+**To show it what you mean, click it, then ask.** Sin tells the agent the last thing you clicked, so "this" works for any knob, button, note or bar. A plain click doesn't change a knob's value; dragging does.
+
+| You say | What the agent can do |
+|---|---|
+| "What does this knob do?" (after clicking it) | Point at it, explain it, and sweep it from one end to the other so you hear the difference |
+| "Where's the crop button?" | Select a copy so the pattern controls show, and point at Crop |
+| "Walk me through the synth" | Go knob by knob, one tip at a time, waiting long enough between them to read and listen |
+| "Explain what you just changed" | Point at each note, pattern or setting it touched, with a line on why |
+| "Teach me patterns using my song" | Use your own riffs to show copies, variations, forks and unlinking, pointing at every step |
+| "Give me a tour like the videos" | Build a short song from scratch, introducing each feature as it's used |
+
+Tips stay up until the agent hides them or gives them a duration, so ask it to slow down, speed up or clear them whenever you like. For the operations behind this, see [Pointing at things](#pointing-at-things).
 
 ### A good agent loop
 
@@ -253,6 +287,7 @@ node bin/sin.mjs ui.targets '{"prefix":"Transport-"}'  # what there is to point 
 - **`side`** is `auto` (the default), `top`, `bottom`, `left` or `right`. Several tips can show at once. Passing an existing `id` replaces that tip.
 - **The target is brought into view first,** even when it isn't on the page yet. A note on another track selects that track, and a note past the bars or pitches shown scrolls the note editor to it. A menu item opens its menu. A tip whose target later scrolls away hides until it's back.
 - **`target` can also be any CSS selector,** such as `#lcd`.
+- **"This" is the last thing the user clicked.** `state.get` has `touched`, e.g. `{"target":"Output-knob--reverb","text":"Reverb 35%","secondsAgo":4}`, and each click is also a `touch` event on `/events`. Its `target` works as is in `ui.tip`. If it's old, or doesn't fit the question, ask the user to click what they mean.
 
 Every part of the page has a semantic class, `Block-element--modifiers`. Names inside modifiers are snake_case: a track called "Deck A" is `trdeck_a`. Numbers are ticks (`t`), MIDI pitches (`n`) and bar numbers (`b`).
 
@@ -297,7 +332,7 @@ agent  ── HTTP ──>  bin/bridge.mjs  ── WebSocket ──>  Sin in you
                     127.0.0.1:8786                    lib/bridge.js → lib/harness.js
 ```
 
-- **It's off until you start it.** Sin works fully without it.
+- **It runs only while `npm start` (or `npm run bridge`) does.** Sin works fully without it.
 - **It's local.** It listens only on your computer and refuses requests from outside websites.
 - **It can't run arbitrary code.** Agents get a fixed list of musical operations.
 - **It has no password.** Any program on your computer can use it while it's running, so stop it (Ctrl+C) when you're done.
@@ -357,10 +392,11 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `lib/soundfont.js` | SF2 and SF3 loading and playback |
 | `lib/song.js` | Song format and the demo song |
 | `lib/media.js` | Audio and video files |
+| `bin/start.mjs` | `npm start`: serves Sin and starts the bridge |
 | `lib/harness.js`, `lib/bridge.js`, `bin/` | The harness bridge |
 | `soundfonts/` | The included SoundFonts and their licenses |
 
-Working on Sin with an agent? Have it read [AGENTS.md](AGENTS.md) first.
+Changing Sin's own code with an agent? Have it read [AGENTS.md](AGENTS.md) first. Sin is built with [Webfoundry](https://www.webfoundry.app), and AGENTS.md covers its page format, though you don't need Webfoundry to run Sin.
 
 ## Credits
 
