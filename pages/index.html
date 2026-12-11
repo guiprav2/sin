@@ -287,14 +287,14 @@
             </div>
           </div>
         </header>
-        <main id="work" class="flex-1 flex flex-col md:flex-row gap-2 px-2">
-          <div id="center" class="flex-1 min-w-0 flex flex-col gap-2">
+        <main id="work" class="flex-1 min-h-0 flex flex-col md:flex-row gap-2 px-2">
+          <div id="center" class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
             <section
               id="arr"
               aria-label="Arrangement"
-              class="shrink-0 rounded-md bg-(--scr) text-(--ivory) relative select-none Arrangement"
+              class="min-h-[6.25rem] max-h-[25vh] flex flex-col rounded-md bg-(--scr) text-(--ivory) relative select-none Arrangement"
             >
-              <div class="flex h-6 text-xs">
+              <div class="shrink-0 flex h-6 text-xs">
                 <div class="menu relative w-40 shrink-0">
                   <button
                     wf-onclick="post('app.toggleMenu','track')"
@@ -358,6 +358,7 @@
                   </div>
                 </div>
               </div>
+              <div class="flex-1 min-h-0 overflow-y-auto Arrangement-tracks">
               <div
                 wf-map="t of state.app.v.tracks"
                 class="flex h-9 border-t border-(--line)"
@@ -429,6 +430,7 @@
                   </div>
                 </div>
               </div>
+              </div>
               <div
                 class="absolute inset-y-0 left-40 right-0 pointer-events-none overflow-hidden"
               >
@@ -445,7 +447,7 @@
             <section
               id="roll"
               aria-label="Note editor"
-              class="flex-1 flex flex-col rounded-md overflow-hidden bg-(--scr) text-(--ivory) select-none PianoRoll"
+              class="flex-1 min-h-[365px] flex flex-col rounded-md overflow-hidden bg-(--scr) text-(--ivory) select-none PianoRoll"
             >
               <div
                 id="tools"
@@ -614,7 +616,7 @@
               </div>
               <div
                 id="rollbody"
-                class="flex-1 flex overflow-x-auto min-h-[400px]"
+                class="flex-1 flex overflow-x-auto min-h-[320px]"
               >
                 <div
                   id="gutter"
@@ -635,7 +637,7 @@
                     Patterns
                   </div>
                   <div
-                    class="flex-1 flex flex-col border-t border-(--line) bg-[#d9d6ca] PianoRoll-keys"
+                    class="flex-1 min-h-0 flex flex-col border-t border-(--line) bg-[#d9d6ca] PianoRoll-keys"
                     aria-label="Piano keys"
                   >
                     <div
@@ -792,7 +794,7 @@
           <aside
             id="insp"
             aria-label="Selection and patterns"
-            class="md:w-64 shrink-0 flex flex-col Inspector"
+            class="md:w-64 shrink-0 md:min-h-0 md:overflow-y-auto flex flex-col Inspector"
           >
             <div wf-if="state.app.v.hasVideo" class="px-3 pb-3">
               <div
@@ -1084,6 +1086,9 @@
             </section>
             <section id="all" class="px-3 py-3 flex flex-col gap-1 PatternList">
               <h2 class="font-semibold mb-1">Patterns in this song</h2>
+              <div
+                class="max-h-72 overflow-y-auto -mx-3 px-3 flex flex-col gap-1 PatternList-items"
+              >
               <button
                 wf-map="g of state.app.v.patterns"
                 wf-onclick="post('app.goToPattern',g.id)"
@@ -1100,6 +1105,7 @@
                   >{{g.count}}</span
                 >
               </button>
+              </div>
               <p
                 wf-if="!state.app.v.patterns.length"
                 class="text-(--mute) PatternList-empty"

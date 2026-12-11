@@ -1,7 +1,7 @@
 import * as G from '../lib/patterns.js';
 import * as M from '../lib/music.js';
 import * as Media from '../lib/media.js';
-import { Engine } from '../lib/engine.js';
+import { Engine, WAVE_NAMES } from '../lib/engine.js';
 import { encode, FORMATS } from '../lib/encode.js';
 import * as Bridge from '../lib/bridge.js';
 import { harness } from '../lib/harness.js';
@@ -491,8 +491,8 @@ export default class App {
     }
     if (!v.synth) return;
     v.modes = segs('mode', 'Arpeggiator-mode', ['Up', 'Down', 'Both', 'Random'], v.arp.mode);
-    v.w1 = segs('w1', 'Osc1-wave', ['Saw', 'Square', 'Sine'], s.w1);
-    v.w2 = segs('w2', 'Osc2-wave', ['Saw', 'Square', 'Sine'], s.w2);
+    v.w1 = segs('w1', 'Osc1-wave', WAVE_NAMES, s.w1);
+    v.w2 = segs('w2', 'Osc2-wave', WAVE_NAMES, s.w2);
     v.ft = segs('ft', 'Filter-type', ['Low', 'Band', 'High'], s.ft);
     v.filterSvg = screenSvg(filterPath(s));
     v.envSvg = screenSvg(envPath(s));

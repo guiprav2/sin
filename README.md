@@ -40,7 +40,8 @@ When the user asks to start Sin, or to "start everything up":
 1. Run `npm start` from the repository root **in the background**: it keeps running. The first run installs dependencies by itself. It serves the app on `http://localhost:8780`, starts the bridge on `127.0.0.1:8786`, and opens the browser. If something already runs on either port, it says so and reuses it.
 2. Wait for the line `Sin is at http://localhost:8780/`, then run `node bin/sin.mjs ping` every few seconds until it prints `pong` (the page connects within a few seconds of opening). If no browser opened, give the user the URL.
 3. Tell the user to click the page once, so the browser allows sound.
-4. Run `node bin/sin.mjs ops` and `node bin/sin.mjs state.get`, and read [The harness bridge](#the-harness-bridge-jamming-with-an-agent) below before changing anything. You're ready to jam.
+4. Run `node bin/sin.mjs ops` and `node bin/sin.mjs state.get`, and read [The harness bridge](#the-harness-bridge-jamming-with-an-agent) below before changing anything.
+5. **Before your first change in a session, ask the user whether you should control looping and playback,** so they can hear each change as you make it. If yes, loop the bars you're working on (`transport.loop`), keep Sin playing (`transport.play`), move the loop as the work moves, and stop when they ask. If no, leave playback and the loop to them: never start, stop, seek or change the loop yourself. Then you're ready to jam.
 
 Ports can be changed with `SIN_PORT` and `SIN_BRIDGE_PORT`, and `SIN_OPEN=0` skips opening the browser.
 
@@ -107,7 +108,7 @@ A pad of slow chords, drawn by hand and named by Sin, then the built-in synth: w
 
 | Feature | What it does for you |
 |---|---|
-| **Built-in synth** | Two oscillators, a filter and an envelope: enough for basses, leads and pads, with knobs that show their values. |
+| **Built-in synth** | Two oscillators, a filter and an envelope: enough for basses, leads and pads, with knobs that show their values. Besides saw, square and sine, an oscillator can be **Metal**, a struck blade or bell that rings out over the envelope's Decay (clangs, parries, gongs), **Noise**, which the note's pitch makes brighter or darker (swooshes, hiss, wind), or **Resonator**, an object struck or scraped, different on every hit: its pitch is its size, Release is how long it rings (short for wood, long for steel or glass), velocity is how hard it's hit, and Sustain above 0 scrapes it while the note is held (sword clashes, knocks, scrapes, gongs). |
 | **Built-in drums** | A beat straight away, with nothing to load. |
 | **Two SoundFonts included** | Nearly 600 presets, from grand pianos to drum kits, with no shopping for samples. |
 | **Add your own SoundFont** | Bring any SF2 or SF3 file. It stays in your browser for next time. |
@@ -230,11 +231,12 @@ Tips stay up until the agent hides them or gives them a duration, so ask it to s
 
 ### A good agent loop
 
-1. **Look.** `state.get` returns the song, tracks, patterns, playback and the user's selection.
-2. **Read.** `notes.list` shows the parts that matter. Trust the notes over the key setting: changing the key doesn't move them.
-3. **Write.** Send related edits as one `batch`. It's all or nothing, so a mistake leaves the song as it was.
-4. **Check.** Export and measure the levels, but not while the user's listening: rendering is heavy, and it happens in their tab.
-5. **Say what changed,** and let the user judge.
+1. **Ask** once per session whether the user wants you to run looping and playback, so they hear changes as you make them. If not, don't touch the transport.
+2. **Look.** `state.get` returns the song, tracks, patterns, playback and the user's selection.
+3. **Read.** `notes.list` shows the parts that matter. Trust the notes over the key setting: changing the key doesn't move them.
+4. **Write.** Send related edits as one `batch`. It's all or nothing, so a mistake leaves the song as it was.
+5. **Check.** Export and measure the levels, but not while the user's listening: rendering is heavy, and it happens in their tab.
+6. **Say what changed,** and let the user judge.
 
 Two habits help: save `song.get` to a file before replacing a song, and use patterns for anything that repeats, so the user can edit it easily later.
 
