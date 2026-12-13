@@ -70,11 +70,11 @@
               aria-label="Play or pause (Space)"
               title="Play or pause (Space)"
               wf-onclick="post('app.togglePlay')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-14 nf-fa-play nf Transport-play"
+              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-14 Transport-play"
               value=""
             >
               <i
-                class="nf"
+                class="nf nf-fa-play"
                 wf-class="{{replaces nf-fa-play: state.app.playing?'nf-fa-pause':'nf-fa-play'}}"
                 aria-hidden="true"
               ></i></button
@@ -961,7 +961,7 @@
                     {{state.app.v.chordWhere}}
                   </p>
                   <p
-                    class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 Chord-notes"
+                    class="text-(--mute) overflow-hidden Chord-notes max-h-25 line-clamp-5"
                   >
                     {{state.app.v.chordNotes}}
                   </p>
@@ -1340,7 +1340,7 @@
                 class="flex flex-col gap-1.5 Pattern-variation"
               >
                 <p
-                  class="text-(--mute) max-h-20 overflow-hidden line-clamp-4 Pattern-variationInfo"
+                  class="text-(--mute) overflow-hidden Pattern-variationInfo max-h-35 line-clamp-7"
                 >
                   {{state.app.v.varyText}}
                 </p>
@@ -1352,9 +1352,20 @@
                     title="Play this copy backwards"
                     value=""
                   >
-                    <i class="nf nf-fa-exchange" aria-hidden="true"></i>Reverse
+                    <i class="nf nf-fa-exchange" aria-hidden="true"></i
+                    >Reverse</button
+                  ><button
+                    wf-onclick="post('app.varyCopy','inv')"
+                    class="h-7 px-2 rounded flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-invert"
+                    wf-class="{{state.app.v.invCls}}"
+                    title="Turn this copy upside down in the key, starting on the same note: where the others go up, it goes down"
+                    value=""
+                  >
+                    <i class="nf nf-fa-arrows_v" aria-hidden="true"></i>Invert
                   </button>
-                  <span class="text-(--mute) ml-auto">Transpose</span
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-(--mute) mr-auto">Transpose</span
                   ><button
                     wf-onclick="post('app.varyCopy','tr',-1)"
                     class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-transpose--down"
@@ -1414,6 +1425,43 @@
                     +
                   </button>
                 </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-(--mute) mr-auto">Speed</span
+                  ><button
+                    wf-map="o of state.app.v.speeds"
+                    wf-onclick="post('app.varyCopy','rate',o.rate)"
+                    wf-title="o.title"
+                    class="h-7 min-w-7 px-1.5 rounded max-w-16 truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    wf-class="{{o.cls}}"
+                    value=""
+                  >
+                    {{o.name}}
+                  </button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-(--mute) mr-auto">Follow</span
+                  ><button
+                    wf-map="o of state.app.v.follows"
+                    wf-onclick="post('app.varyCopy','only',o.id)"
+                    wf-title="o.title"
+                    class="h-7 min-w-7 px-1.5 rounded max-w-16 truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    wf-class="{{o.cls}}"
+                    value=""
+                  >
+                    {{o.name}}
+                  </button>
+                </div>
+                <button
+                  wf-if="state.app.v.canFit"
+                  wf-onclick="post('app.varyCopy','fit')"
+                  class="h-9 px-3 rounded flex items-center gap-2.5 font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-fit"
+                  wf-class="{{state.app.v.fitCls}}"
+                  title="Move this copy's notes to the chords where it plays, and move them again when the chords change"
+                  value=""
+                >
+                  <i class="nf nf-fa-magnet" aria-hidden="true"></i>Fit to the
+                  chords
+                </button>
               </div>
               <button
                 wf-onclick="post('app.placeCopy')"

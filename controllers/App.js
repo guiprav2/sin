@@ -14,8 +14,11 @@ import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 
 let ROWS = 20;
-// A variation's shape in a few characters: ⇄ backwards, +2 steps, -12st semitones, ✂ cropped.
-let shapeTag = (V, cropped) => [V.rev ? '⇄' : '', V.steps ? (V.steps > 0 ? '+' : '') + V.steps : '', V.semis ? (V.semis > 0 ? '+' : '') + V.semis + 'st' : '', cropped ? '✂' : ''].filter(Boolean).join(' ') || '≈';
+let SPEEDS = [[4, '¼×', 'four times as slow'], [2, '½×', 'twice as slow'], [1, '1×', ''], [0.5, '2×', 'twice as fast'], [0.25, '4×', 'four times as fast']];
+let speed = V => SPEEDS.find(x => x[0] === (V?.rate || 1));
+
+// A variation's shape in a few characters: ⇄ backwards, ⇵ upside down, 2× as fast, +2 steps, -12st semitones, ✂ cropped.
+let shapeTag = (V, cropped) => [V.rev ? '⇄' : '', V.inv ? '⇵' : '', speed(V)[2] && speed(V)[1], V.steps ? (V.steps > 0 ? '+' : '') + V.steps : '', V.semis ? (V.semis > 0 ? '+' : '') + V.semis + 'st' : '', cropped ? '✂' : '', V.only === 'rhythm' ? 'rhythm' : V.only ? 'pitches' : '', V.fit ? 'fits' : ''].filter(Boolean).join(' ') || '≈';
 let SNAPS = { '1/4': 8, '1/8': 4, '1/16': 2, Off: 1 };
 let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
 let DRUMS = { 36: 'Kick', 38: 'Snare', 39: 'Clap', 41: 'Tom', 42: 'Hat', 45: 'Tom', 46: 'Open', 48: 'Tom', 49: 'Crash' };
@@ -495,13 +498,20 @@ export default class App {
         let src = mine.find(c => c.c === V.src), base = src ? src.s : V.from, beats = x => +(x / BEAT).toFixed(2);
         let tr = (V.steps ? [`${V.steps > 0 ? '+' : ''}${V.steps} ${Math.abs(V.steps) === 1 ? 'step' : 'steps'}`] : []).concat(V.semis ? [`${V.semis > 0 ? '+' : ''}${V.semis} semitone${Math.abs(V.semis) === 1 ? '' : 's'}`] : []);
         let whole = src && V.from <= src.s && V.to >= src.e;
-        v.varyText = `Variation of the copy at bar ${src ? Math.floor(src.s / bar) + 1 : '?'}: ${[V.rev ? 'reversed' : '', ...tr, whole ? '' : `beats ${beats(V.from - base)} to ${beats(V.to - base)} of it`].filter(Boolean).join(', ') || 'unchanged'}. Edits to either reach both.`;
+        v.varyText = `Variation of the copy at bar ${src ? Math.floor(src.s / bar) + 1 : '?'}: ${[V.rev ? 'reversed' : '', V.inv ? 'upside down' : '', speed(V)[2], ...tr, whole ? '' : `beats ${beats(V.from - base)} to ${beats(V.to - base)} of it`].filter(Boolean).join(', ') || (V.fit || V.only ? 'linked' : 'unchanged')}. ${V.only === 'rhythm' ? 'They share the rhythm; the pitches here are its own.' : V.only ? 'They share the pitches; the rhythm here is its own.' : 'Edits to either reach both.'}`;
+        if (V.fit) {
+          let names = G.chordsFor(song, focused).map(c => chordName(c, song.key));
+          v.varyText += names.length ? ` Fitted to ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}.` : ' No other part says what the chord is here. Set one in the chord row.';
+        }
         v.trText = [V.steps ? `${V.steps > 0 ? '+' : ''}${V.steps}` : '', V.semis ? `${V.semis > 0 ? '+' : ''}${V.semis}st` : ''].filter(Boolean).join(' ') || '0';
       } else {
-        v.varyText = 'Reverse, transpose or crop this copy, and it goes on following the others.';
+        v.varyText = 'Change this copy below, and it goes on following the others.';
         v.trText = '0';
       }
-      v.revCls = V?.rev ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white';
+      let lit = on => (on ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white');
+      Object.assign(v, { revCls: lit(V?.rev), invCls: lit(V?.inv), fitCls: lit(V?.fit), canFit: track?.type === 'synth' });
+      v.speeds = SPEEDS.map(([rate, name, text]) => this.vm('speed' + rate, { rate, name, title: text ? `Play this copy ${text}` : 'Play this copy at its own speed', cls: `${bem('Pattern-speed', { '': { 4: 'quarter', 2: 'half', 1: 'same', 0.5: 'double', 0.25: 'quadruple' }[rate] })} ${lit(speed(V)[0] === rate)}` }));
+      v.follows = [['', 'All', 'Follow every edit to the other copies'], ['rhythm', 'Rhythm', 'Keep the rhythm in step, and give this copy its own pitches'], ['pitch', 'Pitches', 'Keep the pitches in step, and give this copy its own rhythm']].map(([id, name, title]) => this.vm('follow' + id, { id, name, title, cls: `${bem('Pattern-follow', { '': id || 'all' })} ${lit((V?.only || '') === id)}` }));
       v.places = mine.map(c => this.vm('p' + c.key, { key: c.key, n: Math.floor(c.s / bar) + 1, cls: `${bem('Pattern-place', { b: Math.floor(c.s / bar) + 1 })} ${c === focused ? 'bg-(--ink) text-white font-semibold' : 'bg-(--key) hover:bg-white'}` }));
     }
     v.patterns = song.patterns.map(g => this.vm('g' + g.id, {
@@ -566,6 +576,7 @@ export default class App {
       let part = now && { ...now, a: Math.max(now.a, chordSel.a), b: Math.min(now.b, chordSel.b) };
       let out = part ? [...new Set(this.chordTracks.flatMap(t => outsiders(t.notes, part)).map(n => rootName(n.p % 12, song.key)))] : [];
       v.chordNotes = !now ? 'Nothing plays here yet.' : `Made of ${toneNames(now, song.key).join(', ')}.${out.length ? ` Also heard, passing through: ${out.join(', ')}.` : ''}`;
+      if (now && G.followsIn(song, chordSel.a, chordSel.b)) v.chordNotes += ' Copies fitted to the chords move when you change it.';
       state.chordRoot = String(now ? now.root : M.NAMES.indexOf(song.key.root));
       state.chordKind = now ? now.kind : '';
     }
@@ -2028,8 +2039,8 @@ export default class App {
       this.commit();
     },
 
-    // Reverses, transposes (by a step in the key, or a semitone) or crops the focused copy. It becomes a variation of
-    // another copy, and goes on following it.
+    // Reverses, inverts, transposes (by a step in the key, or a semitone) or crops the focused copy, changes its speed or
+    // what it follows, or fits it to the chords. It becomes a variation of another copy, and goes on following it.
     varyCopy: (what, by) => {
       if (!this.focus) return;
       let focus = this.focus, err = G.reshape(this.song, focus, {});
@@ -2037,7 +2048,11 @@ export default class App {
       let V = G.shapeOf(this.song, focus.g, focus.c), src = G.copies(this.song, focus.g).find(c => c.c === V.src);
       let base = Math.min(...src.notes.map(n => n.s)), step = Math.max(this.snap, 2), o = {};
       let inKey = this.state.stayInKey && this.track?.type === 'synth';
+      step = Math.max(1, Math.round(step / (V.rate || 1)));
       if (what === 'rev') o.rev = !V.rev;
+      if (what === 'inv') o.inv = !V.inv;
+      if (what === 'fit') o.fit = !V.fit;
+      if (what === 'rate' || what === 'only') o[what] = by;
       if (what === 'tr') inKey ? (o.steps = (V.steps || 0) + by) : (o.semis = (V.semis || 0) + by);
       // Start and end are the copy's as it plays, so backwards they crop the other end of the source.
       if (what === (V.rev ? 'end' : 'start')) o.from = V.from - base + (V.rev ? -by : by) * step;

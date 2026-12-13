@@ -79,6 +79,8 @@ Select some notes, press **Pattern**, and place copies wherever you want them.
 | **Synced copies** | Fix a wrong note in one chorus and it's fixed in all of them. You never hunt down duplicates. |
 | **Place copy at playhead** | Build a whole song out of a few ideas, quickly. |
 | **Variations** | Reverse a copy, transpose it (by steps in the key, or semitones) or crop it to part of the pattern, and it stays linked. Rewrite the original and the backwards, higher or shorter answer follows. Edits made in a variation go back to the original too. |
+| **Develop a motif** | The composer's classics, still linked: **Invert** turns a copy upside down in the key, **Speed** stretches or squeezes it (augmentation and diminution), and **Follow** shares only the rhythm, or only the pitches, so the other half can be its own. |
+| **Fit to the chords** | Write a riff once and let its copies move with the harmony: bass lines follow the root, chords and melodies go to the nearest notes that fit. Change a chord, and every fitted copy changes with it. |
 | **Overlapping patterns** | The end of a riff can also be the start of its answer. Phrases share notes, as they do in real music, and edits reach the copies of both. |
 | **Create new pattern from this** | Keep the idea, lose the link. Make the last chorus different without disturbing the others. |
 | **Unlink this copy** | Turn one copy back into ordinary notes and leave the rest synced. |
@@ -125,7 +127,18 @@ A music box melody, copied as variations that are transposed, reversed and cropp
 
 #### Variations
 
-**To make a variation,** select a copy that isn't the only one and use **Reverse**, **Transpose** or **Crop** under its name. It becomes a variation of another copy, its source. Cropping only trims: what's left stays where it was. A variation made from a variation keeps its shape. If you delete a variation's source, it follows another copy; if none is left, it becomes a pattern of its own.
+**To make a variation,** select a copy that isn't the only one and use **Reverse**, **Invert**, **Transpose**, **Crop**, **Speed**, **Follow** or **Fit to the chords** under its name. It becomes a variation of another copy, its source. Cropping only trims: what's left stays where it was. A variation made from a variation keeps its shape. If you delete a variation's source, it follows another copy; if none is left, it becomes a pattern of its own.
+
+#### Patterns that follow the chords
+
+A copy with **Fit to the chords** on moves its notes from the chord the original is played over to the one at its own place. What was a chord note stays a chord note, and passing notes stay in between.
+
+Sin hears the chords from everything *except* the fitted copies, plus any you set by hand. So there are two ways to lead:
+
+- **Let a part lead.** Write the chords on one track, and fit the bass and the tune to it.
+- **Let the chord row lead.** Fit every part, then click or drag along the chord row and pick the chords there. The whole band moves.
+
+You can edit a fitted copy too: the original changes to whatever makes the note you asked for, or the closest there is.
 
 ### Part 4: The agent joins in
 
