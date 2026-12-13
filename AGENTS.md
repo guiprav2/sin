@@ -566,7 +566,7 @@ other/issues.js edit <id>
 An external harness can do everything a user can in the open Sin page. Operations live in `lib/harness.js`: when you add a user feature, add its operation there too.
 
 * Give every new part of the page a semantic class (see "Pointing at things" in README.md), so `ui.tip` can point at it.
-* `npm start` serves Sin on `localhost:8780` and starts the bridge (`127.0.0.1:8786`, local only); `npm run bridge` starts only the bridge. The page connects by itself, from `localhost` or Webfoundry's preview, and the newest page answers.
+* `npm start` serves Sin on `localhost:8780/app.html` (the landing page is `/`) and starts the bridge (`127.0.0.1:8786`, local only); `npm run bridge` starts only the bridge. The page connects by itself, from `localhost` or Webfoundry's preview, and the newest page answers.
 * `node bin/sin.mjs ops` lists the operations. `node bin/sin.mjs notes.add '{"track":"Lead","notes":[{"p":"A4","s":"1.1","d":8}]}'` runs one; `-` reads the args from stdin.
 * After changing Sin's own code (`lib/`, `controllers/`), `node bin/sin.mjs page.reload` loads it into the user's page; the song is kept. Then ask the user to click the page once so sound plays again.
 * **Before your first change in a session, ask the user whether you should control looping and playback,** so they can hear each change as you make it. If yes, loop the bars you're working on (`transport.loop`), keep Sin playing (`transport.play`), move the loop as the work moves, and stop when they ask. If no, leave playback and the loop to them: never start, stop, seek or change the loop yourself.
@@ -578,4 +578,5 @@ An external harness can do everything a user can in the open Sin page. Operation
 * Start with `state.get`: it includes what the user has selected. Each call is one undo step; `batch` makes several calls one step, all or nothing.
 * Files go through `/file`: `curl -o song.wav 'localhost:8786/file?op=song.exportWav&tracks=Lead,Bass'`, `curl --data-binary @x.wav -H 'content-type: audio/wav' 'localhost:8786/file?op=media.import&name=x.wav'`.
 * `GET /events?since=<ms>` says what the user's been doing. Playback needs the user to have clicked the page once since it loaded.
-* Test with `SIN_BRIDGE_PORT=8787` and `?bridgePort=8787`, so a test page doesn't take over from the user's.
+* Test with `SIN_BRIDGE_PORT=8787` and `app.html?bridgePort=8787`, so a test page doesn't take over from the user's.
+* `app.html?tour=<0 to 6>` plays a part of the tour (`lib/tour/`). There Sin never saves, opens or exports songs and never connects to the bridge: keep it that way, reading and writing browser storage only through `store` in `lib/tour/mode.js`. The tours point at semantic classes, so if you rename one, check `lib/tour/`.

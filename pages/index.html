@@ -2,7 +2,7 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Sin</title>
+    <title>Sin: a synth and sequencer that knows some music theory</title>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1"
@@ -28,2103 +28,786 @@
     style="display: none"
   >
     <div
-      id="root"
-      class="relative gfont-[Barlow_Semi_Condensed] text-sm text-(--ink) bg-(--case) [--case:#c9ccc6] [--key:#e6e8e2] [--ink:#1c1f1e] [--mute:#474d49] [--scr:#171a19] [--scr2:#212524] [--line:#353b39] [--dim:#a0a8a3] [--red:#f0523f] [--yel:#f5cf45] [--blu:#72bcd4] [--ivory:#f1e8d2]"
-      wf-ondetach="post('app.quit')"
-      wf-onattach="post('app.init')"
+      id="landing"
+      class="gfont-[Barlow_Semi_Condensed] text-lg leading-snug text-(--ink) bg-(--case) [--case:#c9ccc6] [--key:#e6e8e2] [--ink:#1c1f1e] [--mute:#454b47] [--scr:#171a19] [--line:#353b39] [--dim:#a0a8a3] [--red:#d93622] [--deep:#a3230f] [--yel:#f5cf45] [--ivory:#f1e8d2] [--rule:#a3a8a1] Landing"
+      wf-ondetach="post('landing.quit')"
+      wf-onattach="post('landing.init')"
     >
-      <div id="shell" class="absolute inset-0 overflow-auto flex flex-col">
-        <header
-          id="top"
-          class="shrink-0 flex flex-wrap items-center gap-y-2 px-3 py-2 gap-x-3 xl:gap-x-5"
+      <header
+        class="mx-auto w-full max-w-[1240px] px-5 sm:px-8 flex items-center gap-2 py-4"
+      >
+        <a
+          href="#landing"
+          aria-label="Sin, top of the page"
+          class="mr-auto flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+          ><svg viewBox="-2 -2 44 28" class="w-12 h-7" aria-hidden="true">
+            <path
+              d="M2 12C7 -5 14 -5 20 12S33 29 38 12"
+              fill="none"
+              stroke="#d93622"
+              stroke-width="4"
+              stroke-linecap="round"
+            ></path></svg
+          ><span class="text-3xl font-bold leading-none">Sin</span></a
         >
-          <div class="flex items-center gap-2.5">
-            <svg viewBox="-2 -2 44 28" class="w-10 h-6" aria-hidden="true">
-              <path
-                d="M2 12C7 -5 14 -5 20 12S33 29 38 12"
-                fill="none"
-                stroke="#d93622"
-                stroke-width="4"
-                stroke-linecap="round"
-              ></path>
-            </svg>
-            <h1 class="text-2xl font-bold leading-none Header-title">Sin</h1>
-            <input
-              aria-label="Song name"
-              wf-value="state.app.song.name"
-              wf-onchange="post('app.commit')"
-              class="w-28 ml-2 h-8 px-2 rounded bg-transparent hover:bg-(--key) focus:bg-white font-medium Header-songName"
-              value=""
-            />
-          </div>
-          <div id="transport" class="flex items-center gap-1.5 Transport">
-            <button
-              aria-label="Back to start"
-              title="Back to start"
-              wf-onclick="post('app.toStart')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-10 Transport-toStart"
-              value=""
-            >
-              <i class="nf nf-fa-step_backward" aria-hidden="true"></i></button
-            ><button
-              aria-label="Play or pause (Space)"
-              title="Play or pause (Space)"
-              wf-onclick="post('app.togglePlay')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-14 Transport-play"
-              value=""
-            >
-              <i
-                class="nf nf-fa-play"
-                wf-class="{{replaces nf-fa-play: state.app.playing?'nf-fa-pause':'nf-fa-play'}}"
-                aria-hidden="true"
-              ></i></button
-            ><button
-              aria-label="Stop"
-              title="Stop"
-              wf-onclick="post('app.stop')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-10 Transport-stop"
-              value=""
-            >
-              <i class="nf nf-fa-stop" aria-hidden="true"></i></button
-            ><button
-              aria-label="Record"
-              title="Record"
-              wf-onclick="post('app.record')"
-              class="h-8 rounded shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-10 Transport-record"
-              wf-class="{{state.app.recording?'bg-[#c42a18] text-white':'bg-(--key) hover:bg-white text-[#c42a18]'}}"
-              value=""
-            >
-              <i class="nf nf-fa-circle" aria-hidden="true"></i></button
-            ><button
-              aria-label="Loop the selection, or the whole song"
-              title="Loop the selection, or the whole song"
-              wf-onclick="post('app.toggleLoop')"
-              class="h-8 rounded shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-10 Transport-loop"
-              wf-class="{{state.app.song.loop.on?'bg-(--ink) text-white':'bg-(--key) hover:bg-white'}}"
-              value=""
-            >
-              <i class="nf nf-fa-refresh" aria-hidden="true"></i>
-            </button>
-          </div>
-          <div
-            id="lcd"
-            class="h-11 rounded-md bg-(--scr) text-(--ivory) flex items-center divide-x divide-(--line) tabular-nums max-w-full overflow-x-auto Display"
+        <nav aria-label="On this page" class="flex items-center gap-2 mr-2">
+          <a
+            href="#tour"
+            class="hidden md:inline-flex h-10 items-center px-2 font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >The tour</a
+          ><a
+            href="#agent"
+            class="hidden md:inline-flex h-10 items-center px-2 font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >With an agent</a
+          ><a
+            href="#keys"
+            class="hidden md:inline-flex h-10 items-center px-2 font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >Shortcuts</a
+          ><a
+            href="#run"
+            class="hidden md:inline-flex h-10 items-center px-2 font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >Run it</a
           >
-            <div class="px-3 w-20 shrink-0 Display-bar">
-              <span class="block text-[11px] leading-none text-(--dim)"
-                >Bar</span
-              >
-              <div
-                id="lcdBar"
-                class="text-lg font-semibold leading-tight whitespace-nowrap"
-              >
-                1.1.1
-              </div>
-            </div>
-            <div class="px-3 w-20 shrink-0 hidden xl:block Display-time">
-              <span class="block text-[11px] leading-none text-(--dim)"
-                >Time</span
-              >
-              <div
-                id="lcdTime"
-                class="text-lg font-semibold leading-tight whitespace-nowrap"
-              >
-                0:00.0
-              </div>
-            </div>
-            <label class="px-3 block shrink-0 Display-tempo"
-              ><span class="block text-[11px] leading-none text-(--dim)"
-                >Tempo</span
-              ><input
-                type="number"
-                min="30"
-                max="300"
-                wf-value="state.app.song.tempo"
-                wf-onchange="post('app.commit')"
-                class="text-lg font-semibold leading-tight whitespace-nowrap w-14 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                value="" /></label
-            ><label class="px-3 block shrink-0 Display-meter"
-              ><span class="block text-[11px] leading-none text-(--dim)"
-                >Meter</span
-              ><select
-                wf-value="state.app.song.beats"
-                wf-onchange="post('app.commit')"
-                class="text-lg font-semibold leading-tight whitespace-nowrap bg-(--scr) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                value="2"
-              >
-                <option value="2" selected="">2/4</option>
-                <option value="3">3/4</option>
-                <option value="4">4/4</option>
-                <option value="5">5/4</option>
-                <option value="6">6/4</option>
-                <option value="7">7/4</option>
-              </select></label
-            >
-            <div class="px-3 shrink-0">
-              <span class="block text-[11px] leading-none text-(--dim)"
-                >Key</span
-              >
-              <div class="flex">
-                <select
-                  aria-label="Key"
-                  wf-value="state.app.song.key.root"
-                  wf-onchange="post('app.commit')"
-                  class="text-lg font-semibold leading-tight whitespace-nowrap bg-(--scr) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Display-key"
-                  value="C"
-                >
-                  <option value="C" selected="">C</option>
-                  <option value="C#">C#</option>
-                  <option value="D">D</option>
-                  <option value="D#">D#</option>
-                  <option value="E">E</option>
-                  <option value="F">F</option>
-                  <option value="F#">F#</option>
-                  <option value="G">G</option>
-                  <option value="G#">G#</option>
-                  <option value="A">A</option>
-                  <option value="A#">A#</option>
-                  <option value="B">B</option></select
-                ><select
-                  aria-label="Scale"
-                  wf-value="state.app.song.key.mode"
-                  wf-onchange="post('app.commit')"
-                  class="text-lg font-semibold leading-tight whitespace-nowrap bg-(--scr) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-28 Display-scale"
-                  value="major"
-                >
-                  <option value="major" selected="">major</option>
-                  <option value="minor">minor</option>
-                  <option value="dorian">dorian</option>
-                  <option value="phrygian">phrygian</option>
-                  <option value="lydian">lydian</option>
-                  <option value="mixolydian">mixolydian</option>
-                  <option value="harmonic minor">harmonic minor</option>
-                </select>
-              </div>
-            </div>
+        </nav>
+        <a
+          href="app.html"
+          class="inline-flex items-center justify-center rounded font-semibold cursor-pointer active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--scr) text-(--ivory) shadow-[0_2px_0_#6f746e] hover:bg-(--line) h-10 px-4 Landing-open"
+          >Open Sin</a
+        >
+      </header>
+      <main>
+        <section id="part-0" class="scroll-mt-4 pt-8 sm:pt-14">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
             <div
-              class="px-3 shrink-0 Display-keyboard"
-              title="The letter keys are a piano in the song's key: A to K walk the scale with G on this note, Q to I play an octave up and Z to , an octave down. Up and Down move all three an octave. Hold Shift as you play to write the notes at the playhead."
+              class="grid gap-x-12 gap-y-6 lg:grid-cols-[1.5fr_1fr] lg:items-end mb-9"
             >
-              <span class="block text-[11px] leading-none text-(--dim)"
-                >Keyboard</span
+              <h1
+                class="text-5xl sm:text-7xl font-semibold leading-[0.96] tracking-[-0.015em] text-balance"
               >
-              <div
-                class="text-lg font-semibold leading-tight whitespace-nowrap max-w-28 truncate"
-              >
-                {{state.app.v.keysRef}}
-              </div>
-            </div>
-          </div>
-          <div class="flex items-center gap-1.5 ml-auto">
-            <button
-              aria-label="Undo"
-              title="Undo (Ctrl+Z)"
-              wf-onclick="post('app.undo')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-10 Header-undo"
-              value=""
-            >
-              <i class="nf nf-fa-undo" aria-hidden="true"></i></button
-            ><button
-              aria-label="Redo"
-              title="Redo (Ctrl+Shift+Z)"
-              wf-onclick="post('app.redo')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-10 Header-redo"
-              value=""
-            >
-              <i class="nf nf-fa-repeat" aria-hidden="true"></i>
-            </button>
-            <div class="menu relative ml-2">
-              <button
-                wf-onclick="post('app.toggleMenu','song')"
-                class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-4 font-semibold SongMenu-button"
-                value=""
-              >
-                Song
-              </button>
-              <div
-                wf-if="state.app.menu==='song'"
-                class="absolute right-0 top-10 z-50 p-1 rounded-md bg-white shadow-lg SongMenu"
-                hidden=""
-              >
-                <button
-                  wf-onclick="post('app.exportSong', 'wav')"
-                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--export_wav"
-                  value=""
-                >
-                  Export as WAV</button
-                ><button
-                  wf-onclick="post('app.exportSong', 'mp3')"
-                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--export_mp3"
-                  value=""
-                >
-                  Export as MP3</button
-                ><button
-                  wf-onclick="post('app.exportSong', 'ogg')"
-                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--export_ogg"
-                  value=""
-                >
-                  Export as OGG</button
-                ><button
-                  wf-onclick="post('app.saveFile')"
-                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--save"
-                  value=""
-                >
-                  Save song file</button
-                ><button
-                  wf-onclick="post('app.openFile')"
-                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--open"
-                  value=""
-                >
-                  Open song file</button
-                ><button
-                  wf-onclick="post('app.newSong')"
-                  class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--new"
-                  value=""
-                >
-                  New song
-                </button>
-              </div>
-            </div>
-          </div>
-        </header>
-        <main
-          id="work"
-          class="flex-1 flex flex-col md:flex-row gap-2 px-2"
-          wf-class="{{state.app.v.mainCls}}"
-        >
-          <div id="center" class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
-            <section
-              id="arr"
-              aria-label="Arrangement"
-              class="min-h-[6.25rem] max-h-[25vh] flex flex-col rounded-md bg-(--scr) text-(--ivory) relative select-none Arrangement"
-            >
-              <div class="shrink-0 flex h-6 text-xs">
-                <div class="menu relative w-40 shrink-0">
-                  <button
-                    wf-onclick="post('app.toggleMenu','track')"
-                    class="size-full text-left px-3 text-(--dim) hover:text-white cursor-pointer TrackMenu-button"
-                    value=""
-                  >
-                    <i class="nf nf-fa-plus" aria-hidden="true"></i> Add track
-                  </button>
-                  <div
-                    wf-if="state.app.menu==='track'"
-                    class="absolute left-2 top-7 z-50 p-1 rounded-md bg-white text-(--ink) text-sm shadow-lg TrackMenu"
-                    hidden=""
-                  >
-                    <button
-                      wf-onclick="post('app.addTrack','synth')"
-                      class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackMenu-item--synth"
-                      value=""
-                    >
-                      Synth</button
-                    ><button
-                      wf-onclick="post('app.addTrack','drums')"
-                      class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackMenu-item--drums"
-                      value=""
-                    >
-                      Drums</button
-                    ><button
-                      wf-onclick="post('app.addTrack','audio')"
-                      class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackMenu-item--audio"
-                      value=""
-                    >
-                      Audio</button
-                    ><button
-                      wf-onclick="post('app.addTrack','video')"
-                      class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackMenu-item--video"
-                      value=""
-                    >
-                      Video
-                    </button>
-                  </div>
-                </div>
-                <div
-                  id="arrlane"
-                  class="relative flex-1 min-w-0 flex items-stretch text-(--dim) tabular-nums cursor-pointer touch-none overflow-hidden Arrangement-ruler"
-                  wf-onpointerdown="post('app.arrDown',event)"
-                >
-                  <div
-                    class="absolute inset-y-0 bg-(--ivory)/15 border-b-2 border-(--ivory) Arrangement-window"
-                    wf-class="{{state.app.v.window}}"
-                  ></div>
-                  <div
-                    wf-if="state.app.v.arrLoop"
-                    class="absolute top-0 h-1 min-h-0 bg-(--yel) Arrangement-loop"
-                    wf-class="{{state.app.v.arrLoop}}"
-                  ></div>
-                  <div
-                    wf-map="b of state.app.v.arrBars"
-                    class="flex-1 min-w-0 border-l border-(--line) pl-1 leading-6 truncate"
-                    wf-class="{{b.cls}}"
-                  >
-                    {{b.n}}
-                  </div>
-                </div>
-              </div>
-              <div
-                class="shrink-0 flex h-6 text-xs border-t border-(--line) Sections"
-              >
-                <div
-                  class="w-40 shrink-0 flex items-center gap-0.5 pl-1.5 pr-1.5"
-                >
-                  <button
-                    wf-if="!state.app.v.section"
-                    wf-onclick="post('app.addSection')"
-                    title="Label the loop, or the playhead's bar, as a section"
-                    class="flex-1 h-full text-left px-1.5 text-(--dim) hover:text-white cursor-pointer Sections-add"
-                    value=""
-                  >
-                    <i class="nf nf-fa-tag" aria-hidden="true"></i> Add section
-                  </button>
-                  <input
-                    wf-if="state.app.v.section"
-                    aria-label="Section name"
-                    wf-value="state.app.sectionName"
-                    wf-onkeydown="event.key === 'Enter' &amp;&amp; event.target.blur()"
-                    wf-onblur="post('app.renameSection')"
-                    class="flex-1 min-w-0 h-5 px-1.5 rounded-sm bg-(--scr2) text-white outline-none focus-visible:outline-1 focus-visible:outline-(--yel) Sections-name"
-                    value=""
-                  /><button
-                    wf-if="state.app.v.section"
-                    title="Loop this section"
-                    aria-label="Loop this section"
-                    wf-onclick="post('app.loopSection')"
-                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer Sections-loop"
-                    value=""
-                  >
-                    <i class="nf nf-fa-repeat" aria-hidden="true"></i></button
-                  ><button
-                    wf-if="state.app.v.section"
-                    title="Copy this section and everything in it, still linked"
-                    aria-label="Copy this section"
-                    wf-onclick="post('app.copySection')"
-                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) Sections-copy"
-                    value=""
-                  >
-                    <i class="nf nf-fa-copy" aria-hidden="true"></i></button
-                  ><button
-                    wf-if="state.app.v.section"
-                    title="Delete this section"
-                    aria-label="Delete this section"
-                    wf-onclick="post('app.removeSection')"
-                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer Sections-remove"
-                    value=""
-                  >
-                    <i class="nf nf-fa-trash" aria-hidden="true"></i>
-                  </button>
-                </div>
-                <div
-                  class="relative flex-1 min-w-0 overflow-hidden Sections-lane"
-                  wf-onclick="event.target === event.currentTarget &amp;&amp; post('app.pickSection', 0)"
-                >
-                  <button
-                    wf-map="s of state.app.v.sections"
-                    wf-title="s.name"
-                    wf-onclick="post('app.pickSection', s.id)"
-                    class="absolute inset-y-0.5 px-1 w-max rounded-sm border-r border-(--scr) text-left text-[11px] leading-5 truncate cursor-pointer"
-                    wf-class="{{s.cls}}"
-                    value=""
-                  >
-                    {{s.name}}
-                  </button>
-                </div>
-              </div>
-              <div class="flex-1 min-h-0 overflow-y-auto Arrangement-tracks">
-                <div
-                  wf-map="t of state.app.v.tracks"
-                  class="flex h-9 border-t border-(--line)"
-                  wf-class="{{t.cls}}"
-                >
-                  <div class="w-40 shrink-0 flex items-center pl-3 pr-1.5">
-                    <button
-                      class="flex-1 min-w-0 h-full flex items-center gap-2 text-left cursor-pointer"
-                      wf-class="{{t.nameCls}}"
-                      wf-onclick="post('app.selectTrack',t.id)"
-                      value=""
-                    >
-                      <i
-                        class="nf w-4"
-                        wf-class="{{t.icon}}"
-                        aria-hidden="true"
-                      ></i
-                      ><span class="flex-1 truncate">{{t.name}}</span></button
-                    ><button
-                      title="Mute"
-                      aria-label="Mute"
-                      class="size-6 rounded-sm text-xs font-semibold cursor-pointer"
-                      wf-class="{{t.mute}}"
-                      wf-onclick="post('app.toggleMute',t.id)"
-                      value=""
-                    >
-                      M</button
-                    ><button
-                      title="Solo"
-                      aria-label="Solo"
-                      class="size-6 ml-1 rounded-sm text-xs font-semibold cursor-pointer"
-                      wf-class="{{t.solo}}"
-                      wf-onclick="post('app.toggleSolo',t.id)"
-                      value=""
-                    >
-                      S
-                    </button>
-                  </div>
-                  <div
-                    class="lane relative flex-1 min-w-0 touch-none overflow-hidden"
-                    wf-class="{{t.laneCls}}"
-                    wf-onpointerdown="post('app.laneDown',event,t.id)"
-                    wf-ondragover="event.preventDefault()"
-                    wf-ondrop="post('app.drop',event,t.id)"
-                  >
-                    <div
-                      class="absolute inset-0 pointer-events-none"
-                      wf-innerhtml="t.svg"
-                    ></div>
-                    <button
-                      wf-if="t.empty"
-                      class="absolute inset-1 px-2 rounded-sm border border-dashed border-(--line) text-left text-xs font-normal text-(--dim) hover:text-white hover:border-(--dim) cursor-pointer"
-                      wf-class="{{t.emptyCls}}"
-                      wf-onclick="post('app.importMedia',t.id)"
-                      value=""
-                    >
-                      Choose a file, or drop one here
-                    </button>
-                    <div
-                      wf-map="c of t.clips"
-                      class="absolute inset-y-1 rounded-sm overflow-hidden bg-[#3d4340] cursor-move"
-                      wf-class="{{c.cls}}"
-                    >
-                      <div class="absolute inset-0" wf-innerhtml="c.html"></div>
-                      <span
-                        class="absolute left-1.5 top-0 max-w-full truncate text-[11px] font-normal bg-[#3d4340] px-1 rounded-sm"
-                        >{{c.name}}</span
-                      >
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div
-                class="absolute inset-y-0 left-40 right-0 pointer-events-none overflow-hidden"
-              >
-                <div
-                  id="arrhead"
-                  class="absolute inset-y-0 w-px bg-white Arrangement-playhead"
-                >
-                  <div
-                    class="absolute top-0 -left-[5px] w-[11px] border-x-[5px] border-x-transparent border-t-[7px] border-t-white min-h-0"
-                  ></div>
-                </div>
-              </div>
-            </section>
-            <section
-              id="roll"
-              aria-label="Note editor"
-              class="flex-1 flex flex-col rounded-md overflow-hidden bg-(--scr) text-(--ivory) select-none PianoRoll"
-              wf-class="{{state.app.v.sectionCls}}"
-            >
-              <div
-                id="tools"
-                class="shrink-0 flex flex-wrap items-center gap-1 p-1.5 border-b border-(--line) NoteTools"
-              >
-                <div
-                  class="flex items-center gap-0.5 pr-1.5 mr-0.5 border-r border-(--line)"
-                >
-                  <button
-                    title="Select (1)"
-                    aria-label="Select"
-                    wf-onclick="post('app.setTool','select')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-select"
-                    wf-class="{{state.app.tool==='select'?'bg-(--ivory) text-(--ink) hover:bg-white':'text-(--ivory) hover:bg-(--line)'}}"
-                    value=""
-                  >
-                    <i
-                      class="nf nf-fa-mouse_pointer"
-                      aria-hidden="true"
-                    ></i></button
-                  ><button
-                    title="Draw (2)"
-                    aria-label="Draw"
-                    wf-onclick="post('app.setTool','draw')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-draw"
-                    wf-class="{{state.app.tool==='draw'?'bg-(--ivory) text-(--ink) hover:bg-white':'text-(--ivory) hover:bg-(--line)'}}"
-                    value=""
-                  >
-                    <i class="nf nf-fa-pencil" aria-hidden="true"></i></button
-                  ><button
-                    title="Erase (3)"
-                    aria-label="Erase"
-                    wf-onclick="post('app.setTool','erase')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-erase"
-                    wf-class="{{state.app.tool==='erase'?'bg-(--ivory) text-(--ink) hover:bg-white':'text-(--ivory) hover:bg-(--line)'}}"
-                    value=""
-                  >
-                    <i class="nf nf-fa-eraser" aria-hidden="true"></i>
-                  </button>
-                </div>
-                <div
-                  class="flex items-center gap-0.5 pr-1.5 mr-0.5 border-r border-(--line)"
-                >
-                  <button
-                    title="Cut (Ctrl+X)"
-                    aria-label="Cut"
-                    wf-onclick="post('app.cut')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-cut"
-                    value=""
-                  >
-                    <i class="nf nf-fa-scissors" aria-hidden="true"></i></button
-                  ><button
-                    title="Copy (Ctrl+C)"
-                    aria-label="Copy"
-                    wf-onclick="post('app.copy')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-copy"
-                    value=""
-                  >
-                    <i class="nf nf-fa-copy" aria-hidden="true"></i></button
-                  ><button
-                    title="Paste at playhead (Ctrl+V)"
-                    aria-label="Paste at playhead"
-                    wf-onclick="post('app.paste')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-paste"
-                    value=""
-                  >
-                    <i class="nf nf-fa-paste" aria-hidden="true"></i>
-                  </button>
-                </div>
-                <button
-                  title="Reverse"
-                  aria-label="Reverse"
-                  wf-onclick="post('app.reverse')"
-                  class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-reverse"
-                  value=""
-                >
-                  <i class="nf nf-fa-exchange" aria-hidden="true"></i
-                  ><span>Reverse</span></button
-                ><button
-                  title="Arpeggiate"
-                  aria-label="Arpeggiate"
-                  wf-onclick="post('app.arpeggiate')"
-                  class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-arpeggiate"
-                  value=""
-                >
-                  <i class="nf nf-fa-signal" aria-hidden="true"></i
-                  ><span>Arpeggiate</span></button
-                ><button
-                  title="Pattern (Ctrl+G)"
-                  aria-label="Pattern"
-                  wf-onclick="post('app.pattern')"
-                  class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-pattern"
-                  value=""
-                >
-                  <i class="nf nf-fa-link" aria-hidden="true"></i
-                  ><span>Pattern</span>
-                </button>
-                <div class="ml-auto flex flex-wrap items-center gap-x-3 pr-1.5">
-                  <button
-                    title="Color notes by what they are to the chord: root, third, fifth, seventh, passing, or rubbing against it"
-                    wf-onclick="post('app.toggleRoles')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-roles"
-                    wf-class="{{state.app.v.rolesBtn}}"
-                    value=""
-                  >
-                    <i class="nf nf-fa-paint_brush" aria-hidden="true"></i
-                    >Roles</button
-                  ><button
-                    title="See the chords, correct them, and hear what could come next"
-                    wf-onclick="post('app.toggleHarmony')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-chords"
-                    wf-class="{{state.app.v.harmonyBtn}}"
-                    value=""
-                  >
-                    <i class="nf nf-fa-lightbulb_o" aria-hidden="true"></i
-                    ><span>Chords</span>
-                  </button>
-                  <button
-                    title="Show the notes as a written score"
-                    wf-onclick="post('app.toggleScore')"
-                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-score"
-                    wf-class="{{state.app.v.scoreBtn}}"
-                    value=""
-                  >
-                    <i class="nf nf-fa-music" aria-hidden="true"></i
-                    ><span>Score</span>
-                  </button>
-                  <label
-                    class="flex items-center gap-1.5 cursor-pointer whitespace-nowrap NoteTools-scaleOnly"
-                    title="Keep drawn and dragged notes in the key"
-                    ><input
-                      type="checkbox"
-                      wf-checked="state.app.scaleOnly"
-                      class="accent-(--ivory)"
-                      value="on"
-                    />Scale only</label
-                  ><label class="flex items-center gap-1.5 NoteTools-snap"
-                    ><span class="text-(--dim)">Snap</span
-                    ><select
-                      wf-value="state.app.snap"
-                      class="h-8 px-1 rounded bg-(--scr2) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                      value="1/4"
-                    >
-                      <option value="1/4" selected="">1/4</option>
-                      <option value="1/8">1/8</option>
-                      <option value="1/16">1/16</option>
-                      <option value="Off">Off</option>
-                    </select></label
-                  >
-                  <div class="flex">
-                    <button
-                      title="Earlier bars"
-                      aria-label="Earlier bars"
-                      wf-onclick="post('app.scroll',-1)"
-                      class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-earlier"
-                      value=""
-                    >
-                      <i
-                        class="nf nf-fa-angle_left"
-                        aria-hidden="true"
-                      ></i></button
-                    ><button
-                      title="Later bars"
-                      aria-label="Later bars"
-                      wf-onclick="post('app.scroll',1)"
-                      class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-later"
-                      value=""
-                    >
-                      <i
-                        class="nf nf-fa-angle_right"
-                        aria-hidden="true"
-                      ></i></button
-                    ><button
-                      title="Zoom out"
-                      aria-label="Zoom out"
-                      wf-onclick="post('app.zoom',2)"
-                      class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-zoomOut"
-                      value=""
-                    >
-                      <i
-                        class="nf nf-fa-search_minus"
-                        aria-hidden="true"
-                      ></i></button
-                    ><button
-                      title="Zoom in"
-                      aria-label="Zoom in"
-                      wf-onclick="post('app.zoom',0.5)"
-                      class="h-8 rounded px-2.5 flex items-center gap-2 text-(--ivory) hover:bg-(--line) cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-zoomIn"
-                      value=""
-                    >
-                      <i class="nf nf-fa-search_plus" aria-hidden="true"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div
-                id="rollbody"
-                class="flex-1 flex overflow-x-auto"
-                wf-class="{{state.app.v.rollCls}}"
-              >
-                <div
-                  id="gutter"
-                  class="w-16 shrink-0 flex flex-col text-xs text-(--dim) sticky left-0 z-40 bg-(--scr)"
-                >
-                  <div class="shrink-0 flex items-center justify-end pr-2 h-6">
-                    Bar
-                  </div>
-                  <div
-                    wf-if="state.app.v.rollSections?.length"
-                    class="shrink-0 flex items-center justify-end pr-2 h-5 border-t border-(--line)"
-                  >
-                    Section
-                  </div>
-                  <div
-                    class="shrink-0 flex items-center justify-end pr-2 h-7 border-t border-(--line)"
-                  >
-                    Chord
-                  </div>
-                  <div
-                    wf-if="state.app.v.score"
-                    class="shrink-0 overflow-hidden border-t border-(--line) text-(--ivory)"
-                    wf-class="{{state.app.v.scoreCls}}"
-                    wf-innerhtml="state.app.v.scoreHead"
-                  ></div>
-                  <div
-                    class="shrink-0 flex items-center justify-end pr-2 border-t border-(--line)"
-                    wf-class="{{state.app.v.laneCls}}"
-                  >
-                    Patterns
-                  </div>
-                  <div
-                    class="flex-1 min-h-0 flex flex-col border-t border-(--line) bg-[#d9d6ca] PianoRoll-keys"
-                    aria-label="Piano keys"
-                  >
-                    <div
-                      wf-map="k of state.app.v.keys"
-                      class="flex-1 min-h-0 flex items-center justify-end pr-1.5 text-[11px] leading-none cursor-pointer overflow-hidden"
-                      wf-class="{{k.cls}}"
-                      wf-onpointerdown="post('app.keyDown',event,k.p)"
-                    >
-                      <span class="max-w-full truncate leading-3"
-                        >{{k.label}}</span
-                      >
-                    </div>
-                  </div>
-                  <div
-                    class="shrink-0 flex items-center justify-end pr-2 h-14 border-t border-(--line)"
-                  >
-                    Velocity
-                  </div>
-                </div>
-                <div
-                  id="tl"
-                  class="flex-1 relative flex flex-col min-w-[560px] overflow-hidden"
-                >
-                  <div
-                    wf-if="state.app.v.band"
-                    class="absolute inset-y-0 bg-white/10 border-x border-white/60 pointer-events-none PianoRoll-band"
-                    wf-class="{{state.app.v.band}}"
-                  ></div>
-                  <div
-                    class="relative shrink-0 h-6 flex text-xs text-(--dim) tabular-nums cursor-pointer touch-none PianoRoll-ruler"
-                    title="Click to move the playhead, drag to select a range"
-                    wf-onpointerdown="post('app.rulerDown',event)"
-                  >
-                    <div
-                      wf-if="state.app.v.loop"
-                      class="absolute top-0 h-1 min-h-0 bg-(--yel) PianoRoll-loop"
-                      wf-class="{{state.app.v.loop}}"
-                    ></div>
-                    <div
-                      wf-map="b of state.app.v.bars"
-                      class="flex-1 min-w-0 border-l border-(--line) pl-1 leading-6 truncate"
-                      wf-class="{{b.cls}}"
-                    >
-                      {{b.n}}
-                    </div>
-                  </div>
-                  <div
-                    wf-if="state.app.v.rollSections?.length"
-                    class="relative shrink-0 h-5 border-t border-(--line) PianoRoll-sections"
-                  >
-                    <button
-                      wf-map="s of state.app.v.rollSections"
-                      wf-title="s.name"
-                      wf-onclick="post('app.pickSection', s.id)"
-                      class="absolute inset-y-0.5 ml-px px-1.5 w-max rounded-sm text-left text-xs leading-4 font-semibold truncate cursor-pointer"
-                      wf-class="{{s.cls}}"
-                      value=""
-                    >
-                      {{s.name}}
-                    </button>
-                  </div>
-                  <div
-                    id="chords"
-                    title="Click a chord to see it, correct it and find the next one. Drag to pick some beats."
-                    class="relative shrink-0 h-7 border-t border-(--line) flex cursor-pointer touch-none PianoRoll-chords"
-                    wf-onpointerdown="post('app.chordDown',event)"
-                  >
-                    <div
-                      wf-map="b of state.app.v.bars"
-                      class="flex-1 min-w-0 border-l border-(--line)"
-                    ></div>
-                    <div
-                      wf-map="c of state.app.v.chords"
-                      wf-title="c.tip"
-                      class="absolute inset-y-0 pl-1 leading-7 font-semibold truncate border-l border-(--line)"
-                      wf-class="{{c.cls}}"
-                    >
-                      {{c.name}}
-                    </div>
-                    <div
-                      wf-if="state.app.v.chordSel"
-                      class="absolute inset-y-0.5 rounded-sm outline-2 outline-white pointer-events-none PianoRoll-chordPicked"
-                      wf-class="{{state.app.v.chordSel}}"
-                    ></div>
-                    <div
-                      wf-if="state.app.v.chordNext"
-                      class="absolute inset-y-0.5 rounded-sm border border-dashed border-(--yel) bg-(--scr) text-(--yel) text-center leading-5 font-semibold truncate pointer-events-none PianoRoll-chordNext"
-                      wf-class="{{state.app.v.chordNext}}"
-                    >
-                      {{state.app.v.chordNextText}}
-                    </div>
-                  </div>
-                  <div
-                    wf-if="state.app.v.score"
-                    class="shrink-0 overflow-hidden border-t border-(--line) PianoRoll-score"
-                    wf-class="{{state.app.v.scoreCls}}"
-                    aria-label="Written score"
-                    wf-innerhtml="state.app.v.scoreBody"
-                    wf-onpointerdown="post('app.scoreDown',event)"
-                  ></div>
-                  <div
-                    class="shrink-0 relative border-t border-(--line) PianoRoll-patterns"
-                    wf-class="{{state.app.v.laneCls}}"
-                  >
-                    <button
-                      wf-map="c of state.app.v.copies"
-                      title="Drag to move this copy"
-                      class="absolute h-5 rounded-sm text-(--ink) text-xs font-semibold flex items-center gap-1 px-1.5 overflow-hidden cursor-move touch-none"
-                      wf-class="{{c.cls}}"
-                      wf-onpointerdown="post('app.copyDown',event,c.key)"
-                      value=""
-                    >
-                      <i class="nf nf-fa-link" aria-hidden="true"></i
-                      ><span class="truncate max-w-full">{{c.name}}</span>
-                    </button>
-                  </div>
-                  <div
-                    id="notes"
-                    class="flex-1 relative border-t border-(--line) touch-none overflow-hidden PianoRoll-grid"
-                    wf-onpointerdown="post('app.notesDown',event)"
-                    wf-ondblclick="post('app.notesDouble',event)"
-                    wf-class="{{state.app.tool==='draw'?'cursor-crosshair':''}}"
-                  >
-                    <div
-                      class="absolute inset-0 flex flex-col pointer-events-none"
-                    >
-                      <div
-                        wf-map="k of state.app.v.keys"
-                        class="flex-1 min-h-0 border-b border-white/5"
-                        wf-class="{{k.row}}"
-                      ></div>
-                    </div>
-                    <div class="absolute inset-0 flex pointer-events-none">
-                      <div
-                        wf-map="b of state.app.v.beats"
-                        class="flex-1 border-l"
-                        wf-class="{{b.cls}}"
-                      ></div>
-                    </div>
-                    <div
-                      wf-map="n of state.app.v.notes"
-                      class="absolute h-[5%] min-h-0 rounded-sm border"
-                      wf-class="{{n.cls}}"
-                    ></div>
-                    <div
-                      wf-map="a of state.app.v.arps"
-                      class="absolute h-[5%] min-h-0 rounded-xs border-y border-transparent bg-clip-padding pointer-events-none"
-                      wf-class="{{a.cls}}"
-                    ></div>
-                    <div
-                      id="marquee"
-                      class="absolute z-20 bg-white/15 border border-white pointer-events-none"
-                      style="display: none"
-                    ></div>
-                    <div
-                      wf-if="state.app.v.chip"
-                      class="absolute z-20 -translate-x-1/2 h-6 px-2 rounded bg-white text-(--ink) text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-move touch-none PianoRoll-chip"
-                      wf-class="{{state.app.v.chip}}"
-                      wf-onpointerdown="event.stopPropagation(), post('app.chipDown',event)"
-                    >
-                      <i class="nf nf-fa-arrows" aria-hidden="true"></i
-                      ><span class="max-w-20 truncate"
-                        >{{state.app.v.chipText}}</span
-                      >
-                    </div>
-                    <div
-                      wf-if="!state.app.v.roll"
-                      class="absolute inset-0 z-30 flex items-center justify-center bg-(--scr) text-(--dim) cursor-default"
-                      wf-onpointerdown="event.stopPropagation()"
-                    >
-                      Pick an instrument track to edit its notes.
-                    </div>
-                  </div>
-                  <div
-                    id="vels"
-                    class="shrink-0 relative h-14 border-t border-(--line) cursor-ns-resize touch-none PianoRoll-velocities"
-                    wf-onpointerdown="post('app.velDown',event)"
-                  >
-                    <div
-                      wf-map="x of state.app.v.vels"
-                      class="absolute bottom-0 w-1.5 min-h-0 rounded-t-xs"
-                      wf-class="{{x.cls}}"
-                    ></div>
-                  </div>
-                  <div
-                    id="rollhead"
-                    class="absolute inset-y-0 w-px bg-white pointer-events-none z-30 PianoRoll-playhead"
-                  >
-                    <div
-                      class="absolute top-0 -left-[5px] w-[11px] min-h-0 border-x-[5px] border-x-transparent border-t-[7px] border-t-white"
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-          <aside
-            id="insp"
-            aria-label="Selection and patterns"
-            class="md:w-64 shrink-0 md:min-h-0 md:overflow-y-auto flex flex-col Inspector"
-          >
-            <div wf-if="state.app.v.hasVideo" class="px-3 pb-3">
-              <div
-                id="monitor"
-                class="relative aspect-video rounded-md overflow-hidden bg-(--scr)"
-              ></div>
-            </div>
-            <section
-              wf-if="state.app.v.harmony"
-              aria-label="Chords"
-              class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-3 NextChord"
-            >
-              <div
-                wf-if="state.app.v.chordPicked"
-                class="flex flex-col gap-2 pb-3 border-b border-[#a9ada6] Chord"
-              >
-                <div>
-                  <h2
-                    class="text-lg font-semibold leading-tight max-w-full truncate Chord-name"
-                  >
-                    {{state.app.v.chordTitle}}
-                  </h2>
-                  <p class="text-(--mute) max-w-full truncate Chord-where">
-                    {{state.app.v.chordWhere}}
-                  </p>
-                  <p
-                    class="text-(--mute) overflow-hidden Chord-notes max-h-25 line-clamp-5"
-                  >
-                    {{state.app.v.chordNotes}}
-                  </p>
-                </div>
-                <div class="flex gap-1.5">
-                  <select
-                    aria-label="Root of this chord"
-                    wf-value="state.app.chordRoot"
-                    wf-onchange="post('app.setChord')"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-root"
-                    value="0"
-                  >
-                    <option value="0" selected="">C</option>
-                    <option value="1">C♯ / D♭</option>
-                    <option value="2">D</option>
-                    <option value="3">D♯ / E♭</option>
-                    <option value="4">E</option>
-                    <option value="5">F</option>
-                    <option value="6">F♯ / G♭</option>
-                    <option value="7">G</option>
-                    <option value="8">G♯ / A♭</option>
-                    <option value="9">A</option>
-                    <option value="10">A♯ / B♭</option>
-                    <option value="11">B</option></select
-                  ><select
-                    aria-label="Kind of this chord"
-                    wf-value="state.app.chordKind"
-                    wf-onchange="post('app.setChord')"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-kind"
-                    value=""
-                  >
-                    <option value="" selected="">major</option>
-                    <option value="m">minor</option>
-                    <option value="7">7</option>
-                    <option value="m7">minor 7</option>
-                    <option value="maj7">major 7</option>
-                    <option value="6">6</option>
-                    <option value="m6">minor 6</option>
-                    <option value="sus4">sus4</option>
-                    <option value="sus2">sus2</option>
-                    <option value="dim">diminished</option>
-                    <option value="m7b5">minor 7♭5</option>
-                    <option value="dim7">diminished 7</option>
-                    <option value="aug">augmented</option>
-                  </select>
-                </div>
-                <button
-                  wf-if="state.app.v.chordPinned"
-                  wf-onclick="post('app.autoChord')"
-                  class="self-start underline cursor-pointer hover:text-(--ink) text-(--mute) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-auto"
-                  value=""
-                >
-                  Go back to what Sin hears
-                </button>
-              </div>
-              <div class="flex items-start gap-2">
-                <div class="flex-1 min-w-0">
-                  <h2
-                    class="text-lg font-semibold leading-tight max-w-full truncate NextChord-title"
-                  >
-                    {{state.app.v.nextTitle}}
-                  </h2>
-                  <p class="text-(--mute) max-w-full truncate NextChord-where">
-                    {{state.app.v.nextWhere}}
-                  </p>
-                </div>
-                <button
-                  aria-label="Close Chords"
-                  title="Close"
-                  wf-onclick="post('app.toggleHarmony',false)"
-                  class="size-8 -mr-1 rounded shrink-0 hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-close"
-                  value=""
-                >
-                  <i class="nf nf-fa-times" aria-hidden="true"></i>
-                </button>
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <div class="flex rounded bg-(--key) p-0.5 NextChord-style">
-                  <button
-                    title="Hear a simple held chord"
-                    wf-onclick="post('app.nextStyle','plain')"
-                    class="flex-1 h-7 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-style--plain"
-                    wf-class="{{state.app.next.style==='plain'?'bg-(--ink) text-white':'hover:bg-white'}}"
-                    value=""
-                  >
-                    Plain</button
-                  ><button
-                    title="Hear it played the way the track has been playing"
-                    wf-onclick="post('app.nextStyle','style')"
-                    class="flex-1 h-7 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-style--in_style"
-                    wf-class="{{state.app.next.style==='style'?'bg-(--ink) text-white':'hover:bg-white'}}"
-                    value=""
-                  >
-                    In style
-                  </button>
-                </div>
-                <div class="flex gap-1.5">
-                  <select
-                    aria-label="How long the chord lasts"
-                    wf-value="state.app.next.len"
-                    wf-onchange="post('app.nextChanged')"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-length"
-                    value="bar"
-                  >
-                    <option value="half">2 beats</option>
-                    <option value="bar" selected="">1 bar</option>
-                    <option value="two">2 bars</option></select
-                  ><select
-                    id="nextTrack"
-                    aria-label="Track the chord goes on"
-                    wf-onchange="post('app.nextTrack',event)"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-track"
-                    value="{{t.name}}"
-                  >
-                    <option
-                      wf-map="t of state.app.v.nextTracks"
-                      value="{{t.name}}"
-                      selected=""
-                    >
-                      {{t.name}}
-                    </option>
-                  </select>
-                </div>
-                <p
-                  wf-if="state.app.v.nextPlays"
-                  class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 NextChord-note"
-                >
-                  {{state.app.v.nextPlays}}
+                A synth and sequencer that knows some music theory
+              </h1>
+              <div>
+                <p class="text-xl text-(--mute) max-w-[46ch]">
+                  Write a riff once and every copy follows your edits. Ask what
+                  chord could come next. Let an AI agent sit in on the session.
+                  It all runs in your browser.
                 </p>
-              </div>
-              <div class="sticky top-0 z-10 bg-(--case) -mx-3 px-3 py-1.5">
-                <button
-                  wf-onclick="post('app.addChord')"
-                  wf-disabled="!state.app.v.canAdd"
-                  class="w-full h-9 rounded px-3 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-add"
-                  wf-class="{{state.app.v.addCls}}"
-                  value=""
-                >
-                  <span class="block max-w-full truncate"
-                    >{{state.app.v.addText}}</span
+                <div class="mt-5 flex flex-wrap gap-3">
+                  <button
+                    wf-onclick="post('landing.play', 0)"
+                    class="inline-flex items-center justify-center rounded font-semibold cursor-pointer active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) h-12 px-5 text-xl bg-(--yel) shadow-[0_2px_0_#b8952a] hover:bg-white Landing-glance"
+                    value=""
                   >
-                </button>
-              </div>
-              <div
-                wf-map="g of state.app.v.ideas"
-                class="flex flex-col gap-1.5"
-                wf-class="{{g.cls}}"
-              >
-                <h3 class="font-medium max-w-full truncate">{{g.title}}</h3>
-                <button
-                  wf-map="c of g.list"
-                  title="Hear it after the bar before"
-                  wf-onclick="post('app.tryChord',c.root,c.kind)"
-                  class="w-full rounded px-2.5 py-1.5 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                  wf-class="{{c.cls}}"
-                  value=""
-                >
-                  <span class="flex items-baseline gap-2"
-                    ><span class="text-base font-semibold max-w-24 truncate"
-                      >{{c.name}}</span
-                    ><span class="text-(--mute) max-w-16 truncate"
-                      >{{c.roman}}</span
-                    ><span
-                      class="ml-auto text-xs text-(--mute) max-w-24 truncate"
-                      >{{c.tag}}</span
-                    ></span
-                  ><span
-                    class="block leading-snug max-h-10 overflow-hidden line-clamp-2"
-                    >{{c.why}}</span
+                    Hear it in 90 seconds</button
+                  ><a
+                    href="app.html"
+                    class="inline-flex items-center justify-center rounded font-semibold cursor-pointer active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:shadow-[0_1px_0_#9b9f98] h-12 px-5 text-xl"
+                    >Open Sin</a
                   >
-                </button>
+                </div>
               </div>
-              <div class="flex flex-col gap-1.5">
-                <h3 class="font-medium">Circle of fifths</h3>
-                <p class="text-(--mute)">
-                  Neighbors sound close, far sides sound strange. Light ones
-                  belong to the key. Click any to hear it.
-                </p>
-                <div
-                  class="NextChord-circle"
-                  wf-innerhtml="state.app.v.wheel"
-                  wf-onclick="post('app.tryWheel',event)"
-                ></div>
-              </div>
-            </section>
-            <section
-              id="sel"
-              class="px-3 py-3 border-b border-[#a9ada6] pt-1 flex flex-col gap-3 Selection"
-            >
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":0}'></div>
+          </div>
+        </section>
+        <section id="tour" class="scroll-mt-4 pt-20 sm:pt-28">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <div class="grid gap-x-12 gap-y-6 lg:grid-cols-[1fr_1.4fr]">
               <div>
                 <h2
-                  class="text-lg font-semibold leading-tight truncate Selection-title"
+                  class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
                 >
-                  {{state.app.v.title}}
+                  A tour you can take over
                 </h2>
-                <p
-                  class="text-(--mute) overflow-hidden Selection-info max-h-25 line-clamp-5"
-                >
-                  {{state.app.v.sub}}
+                <p class="mt-4 text-(--mute) max-w-[52ch]">
+                  These aren’t videos. Each player is Sin itself, playing its
+                  own tour. Click anything inside and the tour waits while you
+                  turn knobs and move notes, then puts them back when it goes
+                  on. Nothing you do in a tour is saved, so your own song is
+                  safe.
                 </p>
-                <div
-                  wf-if="state.app.v.roleKey.length"
-                  class="flex flex-wrap gap-x-3 gap-y-1 Selection-roles"
-                >
-                  <span
-                    wf-map="r of state.app.v.roleKey"
-                    class="flex items-center gap-1.5 max-w-24"
-                    ><span
-                      class="size-3 rounded-sm border border-black/30 shrink-0"
-                      wf-class="{{r.cls}}"
-                    ></span
-                    ><span class="max-w-18 truncate capitalize"
-                      >{{r.name}}</span
-                    ></span
-                  >
-                </div>
-              </div>
-              <div wf-if="state.app.v.movable" class="Move">
-                <h3 class="font-medium mb-1.5">Move in time</h3>
-                <div class="flex gap-1.5">
-                  <button
-                    aria-label="Back 1 bar"
-                    title="Back 1 bar"
-                    wf-onclick="post('app.nudge',-1,true)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Move-backBar"
-                    value=""
-                  >
-                    <i
-                      class="nf nf-fa-angle_double_left"
-                      aria-hidden="true"
-                    ></i></button
-                  ><button
-                    aria-label="Back one step (Left arrow)"
-                    title="Back one step (Left arrow)"
-                    wf-onclick="post('app.nudge',-1)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Move-back"
-                    value=""
-                  >
-                    <i
-                      class="nf nf-fa-angle_left"
-                      aria-hidden="true"
-                    ></i></button
-                  ><button
-                    aria-label="Forward one step (Right arrow)"
-                    title="Forward one step (Right arrow)"
-                    wf-onclick="post('app.nudge',1)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Move-forward"
-                    value=""
-                  >
-                    <i
-                      class="nf nf-fa-angle_right"
-                      aria-hidden="true"
-                    ></i></button
-                  ><button
-                    aria-label="Forward 1 bar"
-                    title="Forward 1 bar"
-                    wf-onclick="post('app.nudge',1,true)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Move-forwardBar"
-                    value=""
-                  >
-                    <i
-                      class="nf nf-fa-angle_double_right"
-                      aria-hidden="true"
-                    ></i>
-                  </button>
-                </div>
-              </div>
-              <div wf-if="state.app.v.picked" class="Transpose">
-                <h3 class="font-medium mb-1.5">Transpose</h3>
-                <div class="flex gap-1.5">
-                  <button
-                    aria-label="Down an octave"
-                    title="Down an octave"
-                    wf-onclick="post('app.transpose',-12)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Transpose-downOctave"
-                    value=""
-                  >
-                    −8ve</button
-                  ><button
-                    aria-label="Down a step (Down arrow)"
-                    title="Down a step (Down arrow)"
-                    wf-onclick="post('app.transpose',-1)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Transpose-down"
-                    value=""
-                  >
-                    −1</button
-                  ><button
-                    aria-label="Up a step (Up arrow)"
-                    title="Up a step (Up arrow)"
-                    wf-onclick="post('app.transpose',1)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Transpose-up"
-                    value=""
-                  >
-                    +1</button
-                  ><button
-                    aria-label="Up an octave"
-                    title="Up an octave"
-                    wf-onclick="post('app.transpose',12)"
-                    class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex-1 font-semibold Transpose-upOctave"
-                    value=""
-                  >
-                    +8ve
-                  </button>
-                </div>
-                <label
-                  class="flex items-center gap-2 mt-2.5 cursor-pointer Transpose-stayInKey"
-                  ><input
-                    type="checkbox"
-                    wf-checked="state.app.stayInKey"
-                    class="accent-(--ink) shrink-0"
-                    value="on"
-                  /><span class="truncate max-w-44"
-                    >Stay in {{state.app.song.key.root}}
-                    {{state.app.song.key.mode}}</span
-                  ></label
-                >
-              </div>
-              <button
-                wf-if="state.app.v.clip"
-                wf-onclick="post('app.remove')"
-                class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Selection-removeClip"
-                value=""
-              >
-                <i class="nf nf-fa-trash" aria-hidden="true"></i>Remove clip
-              </button>
-              <div wf-if="state.app.v.editable" class="flex flex-col gap-2">
-                <label class="flex items-center gap-2 Selection-trackName"
-                  ><span class="text-(--mute)">Name</span
-                  ><input
-                    wf-value="state.app.v.track.name"
-                    wf-onchange="post('app.commit')"
-                    class="flex-1 min-w-0 h-8 px-2 rounded bg-(--key) focus:bg-white"
-                    value="" /></label
-                ><label
-                  wf-if="state.app.v.synth"
-                  class="flex items-center gap-2 cursor-pointer Selection-trackChords"
-                  title="Turn off for a melody or effect that shouldn't change what chord Sin hears"
-                  ><input
-                    type="checkbox"
-                    wf-checked="state.app.v.countsForChords"
-                    wf-onclick="post('app.toggleOffChords')"
-                    class="accent-(--ink) shrink-0"
-                    value="on"
-                  />Listen to it for chords</label
-                ><button
-                  wf-onclick="post('app.removeTrack')"
-                  class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) hover:bg-(--key) -mx-0 Selection-removeTrack"
-                  value=""
-                >
-                  <i class="nf nf-fa-trash" aria-hidden="true"></i>Remove track
-                </button>
-              </div>
-            </section>
-            <section
-              id="grp"
-              wf-if="state.app.v.pattern"
-              class="px-3 py-3 border-b border-[#a9ada6] flex flex-col gap-2.5 Pattern"
-            >
-              <div class="flex items-center gap-2">
-                <span
-                  class="size-4 rounded-sm shrink-0 border border-black/25 Pattern-color"
-                  wf-class="{{state.app.v.patternColor}}"
-                ></span
-                ><input
-                  aria-label="Pattern name"
-                  wf-value="state.app.v.pattern.name"
-                  wf-onchange="post('app.renamePattern')"
-                  class="flex-1 min-w-0 -my-1 -ml-1 px-1 rounded bg-transparent hover:bg-(--key) focus:bg-white text-lg font-semibold Pattern-name"
-                  value=""
-                /><span
-                  class="text-(--mute) max-w-24 truncate shrink-0 Pattern-copyCount"
-                  >{{state.app.v.copyText}}</span
-                >
-              </div>
-              <p class="max-h-25 overflow-hidden line-clamp-5 Pattern-info">
-                {{state.app.v.patternText}}
-              </p>
-              <div class="flex flex-wrap items-center gap-1.5 Pattern-places">
-                <span class="text-(--mute) mr-0.5">At bar</span
-                ><button
-                  wf-map="p of state.app.v.places"
-                  class="h-7 min-w-7 flex-1 rounded tabular-nums cursor-pointer max-w-16 truncate focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                  wf-class="{{p.cls}}"
-                  wf-onclick="post('app.goToCopy',p.key)"
-                  value=""
-                >
-                  {{p.n}}
-                </button>
-              </div>
-              <div
-                wf-if="state.app.v.canVary"
-                class="flex flex-col gap-1.5 Pattern-variation"
-              >
-                <p
-                  class="text-(--mute) overflow-hidden Pattern-variationInfo max-h-35 line-clamp-7"
-                >
-                  {{state.app.v.varyText}}
-                </p>
-                <div class="flex items-center gap-1.5">
-                  <button
-                    wf-onclick="post('app.varyCopy','rev')"
-                    class="h-7 px-2 rounded flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-reverse"
-                    wf-class="{{state.app.v.revCls}}"
-                    title="Play this copy backwards"
-                    value=""
-                  >
-                    <i class="nf nf-fa-exchange" aria-hidden="true"></i
-                    >Reverse</button
-                  ><button
-                    wf-onclick="post('app.varyCopy','inv')"
-                    class="h-7 px-2 rounded flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-invert"
-                    wf-class="{{state.app.v.invCls}}"
-                    title="Turn this copy upside down in the key, starting on the same note: where the others go up, it goes down"
-                    value=""
-                  >
-                    <i class="nf nf-fa-arrows_v" aria-hidden="true"></i>Invert
-                  </button>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <span class="text-(--mute) mr-auto">Transpose</span
-                  ><button
-                    wf-onclick="post('app.varyCopy','tr',-1)"
-                    class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-transpose--down"
-                    title="Down a step in the key, or a semitone with Stay in key off"
-                    aria-label="Transpose this copy down"
-                    value=""
-                  >
-                    −</button
-                  ><span
-                    class="min-w-6 max-w-14 truncate text-center tabular-nums Pattern-transposeValue"
-                    >{{state.app.v.trText}}</span
-                  ><button
-                    wf-onclick="post('app.varyCopy','tr',1)"
-                    class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-transpose--up"
-                    title="Up a step in the key, or a semitone with Stay in key off"
-                    aria-label="Transpose this copy up"
-                    value=""
-                  >
-                    +
-                  </button>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <span class="text-(--mute)">Crop start</span
-                  ><button
-                    wf-onclick="post('app.varyCopy','start',-1)"
-                    class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-cropStart--uncrop"
-                    title="Bring back what was cropped off this copy's start, a snap step at a time"
-                    aria-label="Uncrop the start"
-                    value=""
-                  >
-                    −</button
-                  ><button
-                    wf-onclick="post('app.varyCopy','start',1)"
-                    class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-cropStart--crop"
-                    title="Crop a snap step off this copy's start. The rest stays where it is"
-                    aria-label="Crop the start"
-                    value=""
-                  >
-                    +
-                  </button>
-                  <span class="text-(--mute) ml-auto">end</span
-                  ><button
-                    wf-onclick="post('app.varyCopy','end',-1)"
-                    class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-cropEnd--crop"
-                    title="Crop a snap step off this copy's end"
-                    aria-label="Crop the end"
-                    value=""
-                  >
-                    −</button
-                  ><button
-                    wf-onclick="post('app.varyCopy','end',1)"
-                    class="h-7 min-w-7 px-2 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) hover:bg-white Pattern-cropEnd--uncrop"
-                    title="Bring back what was cropped off this copy's end, a snap step at a time"
-                    aria-label="Uncrop the end"
-                    value=""
-                  >
-                    +
-                  </button>
-                </div>
-                <div class="flex items-center gap-1">
-                  <span class="text-(--mute) mr-auto">Speed</span
-                  ><button
-                    wf-map="o of state.app.v.speeds"
-                    wf-onclick="post('app.varyCopy','rate',o.rate)"
-                    wf-title="o.title"
-                    class="h-7 min-w-7 px-1.5 rounded max-w-16 truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                    wf-class="{{o.cls}}"
-                    value=""
-                  >
-                    {{o.name}}
-                  </button>
-                </div>
-                <div class="flex items-center gap-1">
-                  <span class="text-(--mute) mr-auto">Follow</span
-                  ><button
-                    wf-map="o of state.app.v.follows"
-                    wf-onclick="post('app.varyCopy','only',o.id)"
-                    wf-title="o.title"
-                    class="h-7 min-w-7 px-1.5 rounded max-w-16 truncate cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                    wf-class="{{o.cls}}"
-                    value=""
-                  >
-                    {{o.name}}
-                  </button>
-                </div>
-                <button
-                  wf-if="state.app.v.canFit"
-                  wf-onclick="post('app.varyCopy','fit')"
-                  class="h-9 px-3 rounded flex items-center gap-2.5 font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-fit"
-                  wf-class="{{state.app.v.fitCls}}"
-                  title="Move this copy's notes to the chords where it plays, and move them again when the chords change"
-                  value=""
-                >
-                  <i class="nf nf-fa-magnet" aria-hidden="true"></i>Fit to the
-                  chords
-                </button>
-              </div>
-              <button
-                wf-onclick="post('app.placeCopy')"
-                class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--ink) text-white hover:bg-black Pattern-placeCopy"
-                value=""
-              >
-                <i class="nf nf-fa-plus" aria-hidden="true"></i>Place copy at
-                playhead
-              </button>
-              <div
-                wf-if="state.app.v.canFit"
-                class="flex flex-col gap-1.5 Pattern-voices"
-              >
-                <span class="text-(--mute)">Add a second voice</span>
-                <div class="grid grid-cols-2 gap-1.5">
-                  <button
-                    wf-onclick="post('app.harmonize',2)"
-                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--3rd_above"
-                    title="Sing along a third above, on chord notes where this line is on chord notes"
-                    value=""
-                  >
-                    3rd above</button
-                  ><button
-                    wf-onclick="post('app.harmonize',-2)"
-                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--3rd_below"
-                    title="Sing along a third below"
-                    value=""
-                  >
-                    3rd below</button
-                  ><button
-                    wf-onclick="post('app.harmonize',5)"
-                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--6th_above"
-                    title="Sing along a sixth above"
-                    value=""
-                  >
-                    6th above</button
-                  ><button
-                    wf-onclick="post('app.harmonize',-5)"
-                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--6th_below"
-                    title="Sing along a sixth below: warm and open"
-                    value=""
-                  >
-                    6th below
-                  </button>
-                </div>
-              </div>
-              <button
-                wf-onclick="post('app.forkPattern')"
-                class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white Pattern-fork"
-                title="Makes a separate pattern with the same notes. Changes to it stay out of the others."
-                value=""
-              >
-                <i class="nf nf-fa-code_fork" aria-hidden="true"></i>Create new
-                pattern from this</button
-              ><button
-                wf-onclick="post('app.unlinkCopy')"
-                class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) hover:bg-(--key) Pattern-unlink"
-                title="Keep the notes and stop syncing this copy"
-                value=""
-              >
-                <i class="nf nf-fa-chain_broken" aria-hidden="true"></i>Unlink
-                this copy
-              </button>
-            </section>
-            <section id="all" class="px-3 py-3 flex flex-col gap-1 PatternList">
-              <h2 class="font-semibold mb-1">Patterns in this song</h2>
-              <div
-                class="max-h-72 overflow-y-auto -mx-3 px-3 flex flex-col gap-1 PatternList-items"
-              >
-                <button
-                  wf-map="g of state.app.v.patterns"
-                  wf-onclick="post('app.goToPattern',g.id)"
-                  class="h-8 -mx-2 px-2 rounded flex items-center gap-2 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                  wf-class="{{g.cls}}"
-                  value=""
-                >
-                  <span
-                    class="size-4 rounded-sm shrink-0 border border-black/25"
-                    wf-class="{{g.color}}"
-                  ></span
-                  ><span class="flex-1 truncate">{{g.name}}</span
-                  ><span class="text-(--mute) max-w-20 truncate"
-                    >{{g.count}}</span
-                  >
-                </button>
-              </div>
-              <p
-                wf-if="!state.app.v.patterns.length"
-                class="text-(--mute) PatternList-empty"
-              >
-                Select some notes and press Pattern. Copies of a pattern stay in
-                sync, even reversed, transposed or cropped.
-              </p>
-            </section>
-          </aside>
-        </main>
-        <section
-          id="rack"
-          aria-label="Lead sound"
-          class="shrink-0 flex overflow-x-auto mt-2 border-t border-[#a9ada6] divide-x divide-[#a9ada6] select-none Rack"
-        >
-          <div
-            id="sound"
-            wf-if="state.app.v.plays"
-            class="menu shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Sound"
-          >
-            <h2 class="font-semibold whitespace-nowrap h-7 flex items-center">
-              Sound
-            </h2>
-            <button
-              wf-onclick="post('app.toggleSounds')"
-              wf-title="'Change sound: '+state.app.v.soundName"
-              class="h-[68px] shrink-0 px-2 rounded bg-(--scr) hover:bg-(--line) text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-24 Sound-choose"
-              value=""
-            >
-              <span
-                class="block text-(--ivory) font-medium leading-tight max-h-9 overflow-hidden line-clamp-2 max-w-20"
-                >{{state.app.v.soundName}}</span
-              ><span class="block truncate text-xs text-(--dim) max-w-20"
-                >{{state.app.v.soundFrom}}</span
-              >
-            </button>
-          </div>
-          <div
-            id="instr"
-            wf-if="state.app.v.inst"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Shape"
-          >
-            <h2 class="font-semibold whitespace-nowrap h-7 flex items-center">
-              Shape
-            </h2>
-            <div id="instrKnobs" class="flex items-center gap-0">
-              <div
-                wf-map="k of state.app.v.knobs.inst"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="arp"
-            wf-if="state.app.v.synth"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Arpeggiator"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold">
-                <label
-                  class="flex items-center gap-2 cursor-pointer Arpeggiator-toggle"
-                  ><input
-                    type="checkbox"
-                    wf-checked="state.app.v.arp.on"
-                    wf-onchange="post('app.commit')"
-                    class="accent-[#d93622] size-4"
-                    value="on"
-                  />Arpeggiator</label
-                >
-              </h2>
-              <label class="flex items-center gap-1.5"
-                >on<select
-                  id="arpScope"
-                  aria-label="What to arpeggiate"
-                  wf-onchange="post('app.setArpScope',event.target.selectedIndex)"
-                  class="h-7 px-1 max-w-32 rounded bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Arpeggiator-scope"
-                  value="{{o.name}}"
-                >
-                  <option
-                    wf-map="o of state.app.v.scopeList"
-                    value="{{o.name}}"
-                    selected=""
-                  >
-                    {{o.name}}
-                  </option>
-                </select></label
-              >
-            </div>
-            <div class="flex items-center gap-0">
-              <div class="flex flex-col gap-1.5 shrink-0 mr-1">
-                <div class="flex rounded overflow-hidden bg-(--key) w-max">
-                  <button
-                    wf-map="o of state.app.v.modes"
-                    class="h-7 cursor-pointer max-w-20 truncate px-1.5"
-                    wf-class="{{o.cls}}"
-                    wf-onclick="post('app.setArpMode',o.name)"
-                    value=""
-                  >
-                    {{o.name}}
-                  </button>
-                </div>
-                <p class="text-xs text-(--mute)">
-                  Playback only. Written notes stay put.
+                <p class="mt-3 text-(--mute) sm:hidden">
+                  Sin is made for a bigger screen. On a phone, use Full screen
+                  and turn it sideways.
                 </p>
               </div>
-              <div
-                wf-map="k of state.app.v.knobs.arp"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="mono"
-            wf-if="state.app.v.synth"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Mono"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold">
-                <label
-                  class="flex items-center gap-2 cursor-pointer Mono-toggle"
-                  title="One note at a time: a note that starts while the last one is still sounding takes over from it, like on a wind instrument or a voice."
-                  ><input
-                    type="checkbox"
-                    wf-checked="state.app.v.legato.mono"
-                    wf-onchange="post('app.commit')"
-                    class="accent-[#d93622] size-4"
-                    value="on"
-                  />Mono</label
-                >
-              </h2>
-            </div>
-            <div
-              class="flex items-center gap-0"
-              wf-class="{{state.app.v.legato.mono ? '' : 'opacity-50'}}"
-            >
-              <p class="text-xs text-(--mute) w-28 shrink-0 mr-1">
-                One note at a time. Glide slides into each note that takes over.
-              </p>
-              <div
-                wf-map="k of state.app.v.knobs.mono"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="osc1"
-            wf-if="state.app.v.osc"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Osc1"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold whitespace-nowrap">Osc 1</h2>
-              <div class="flex rounded overflow-hidden bg-(--key) w-max">
-                <button
-                  wf-map="o of state.app.v.w1"
-                  class="h-7 cursor-pointer max-w-20 truncate px-1.5"
-                  wf-class="{{o.cls}}"
-                  wf-onclick="post('app.setSynth','w1',o.name)"
-                  value=""
-                >
-                  {{o.name}}
-                </button>
-              </div>
-            </div>
-            <div class="flex items-center gap-0">
-              <div
-                wf-map="k of state.app.v.knobs.osc1"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="osc2"
-            wf-if="state.app.v.osc"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Osc2"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold whitespace-nowrap">Osc 2</h2>
-              <div class="flex rounded overflow-hidden bg-(--key) w-max">
-                <button
-                  wf-map="o of state.app.v.w2"
-                  class="h-7 cursor-pointer max-w-20 truncate px-1.5"
-                  wf-class="{{o.cls}}"
-                  wf-onclick="post('app.setSynth','w2',o.name)"
-                  value=""
-                >
-                  {{o.name}}
-                </button>
-              </div>
-            </div>
-            <div class="flex items-center gap-0">
-              <div
-                wf-map="k of state.app.v.knobs.osc2"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="flt"
-            wf-if="state.app.v.osc"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Filter"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold whitespace-nowrap">Filter</h2>
-              <div class="flex rounded overflow-hidden bg-(--key) w-max">
-                <button
-                  wf-map="o of state.app.v.ft"
-                  class="h-7 cursor-pointer max-w-20 truncate px-1.5"
-                  wf-class="{{o.cls}}"
-                  wf-onclick="post('app.setSynth','ft',o.name)"
-                  value=""
-                >
-                  {{o.name}}
-                </button>
-              </div>
-            </div>
-            <div class="flex items-center gap-0">
-              <div
-                class="h-[68px] shrink-0 rounded bg-(--scr) overflow-hidden w-16 mr-1 Filter-graph"
-                wf-innerhtml="state.app.v.filterSvg"
-              ></div>
-              <div
-                wf-map="k of state.app.v.knobs.filter"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="env"
-            wf-if="state.app.v.osc"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Envelope"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold whitespace-nowrap">Envelope</h2>
-            </div>
-            <div class="flex items-center gap-0">
-              <div
-                class="h-[68px] shrink-0 rounded bg-(--scr) overflow-hidden w-16 mr-1 Envelope-graph"
-                wf-innerhtml="state.app.v.envSvg"
-              ></div>
-              <div
-                wf-map="k of state.app.v.knobs.env"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
-            </div>
-          </div>
-          <div
-            id="out"
-            wf-if="state.app.v.sounds"
-            class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Output"
-          >
-            <div class="flex items-center gap-3 h-7">
-              <h2 class="font-semibold whitespace-nowrap">Output</h2>
-            </div>
-            <div class="flex items-center gap-0">
-              <div
-                wf-map="k of state.app.v.knobs.out"
-                class="w-12 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{k.cls}}"
-                tabindex="0"
-                role="slider"
-                wf-title="k.tip"
-                wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
-                wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
-                wf-ondblclick="post('app.knobReset',k.dev,k.id)"
-              >
-                <div class="size-11" wf-innerhtml="k.svg"></div>
-                <span class="font-medium max-w-12 truncate">{{k.label}}</span
-                ><span class="text-(--mute) tabular-nums max-w-12 truncate"
-                  >{{k.value}}</span
-                >
-              </div>
+              <ol class="grid sm:grid-cols-2 gap-x-10 content-start">
+                <li>
+                  <a
+                    href="#part-1"
+                    class="flex h-full items-baseline gap-3 border-t border-(--rule) py-3 text-lg font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    ><span class="tabular-nums text-(--mute)">1</span>Meet
+                    Sin</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#part-2"
+                    class="flex h-full items-baseline gap-3 border-t border-(--rule) py-3 text-lg font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    ><span class="tabular-nums text-(--mute)">2</span>Chords and
+                    the synth</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#part-3"
+                    class="flex h-full items-baseline gap-3 border-t border-(--rule) py-3 text-lg font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    ><span class="tabular-nums text-(--mute)">3</span>A melody
+                    and its variations</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#part-4"
+                    class="flex h-full items-baseline gap-3 border-t border-(--rule) py-3 text-lg font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    ><span class="tabular-nums text-(--mute)">4</span>The agent
+                    joins in</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#part-5"
+                    class="flex h-full items-baseline gap-3 border-t border-(--rule) py-3 text-lg font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    ><span class="tabular-nums text-(--mute)">5</span>The score
+                    and the next chord</a
+                  >
+                </li>
+                <li>
+                  <a
+                    href="#part-6"
+                    class="flex h-full items-baseline gap-3 border-t border-(--rule) py-3 text-lg font-medium hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                    ><span class="tabular-nums text-(--mute)">6</span>One bar
+                    becomes a whole song</a
+                  >
+                </li>
+              </ol>
             </div>
           </div>
         </section>
-        <div
-          wf-if="state.app.message"
-          role="status"
-          class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] px-4 py-2 rounded-md bg-(--ink) text-white shadow-lg App-message"
-        >
-          {{state.app.message}}
-        </div>
-        <div
-          id="sounds"
-          wf-if="state.app.menu==='sounds'"
-          role="dialog"
-          aria-label="Choose a sound"
-          class="menu fixed left-2 bottom-36 z-40 w-[min(640px,calc(100vw-16px))] h-[min(440px,calc(100vh-168px))] flex flex-col rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line) SoundPicker"
-          hidden=""
-        >
-          <div
-            id="soundFonts"
-            class="shrink-0 flex flex-wrap gap-1 p-2 border-b border-(--line)"
-          >
-            <button
-              wf-map="f of state.app.v.fonts"
-              wf-onclick="post('app.pickFont',f.id)"
-              class="h-8 px-2.5 rounded max-w-44 truncate cursor-pointer"
-              wf-class="{{f.cls}}"
-              value=""
-            >
-              {{f.name}}</button
-            ><button
-              wf-onclick="post('app.addFont')"
-              class="h-8 px-2.5 rounded text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer whitespace-nowrap SoundPicker-addFont"
-              value=""
-            >
-              <i class="nf nf-fa-plus" aria-hidden="true"></i> Add SoundFont</button
-            ><button
-              aria-label="Close"
-              wf-onclick="post('app.toggleSounds')"
-              class="ml-auto size-8 rounded text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer SoundPicker-close"
-              value=""
-            >
-              <i class="nf nf-fa-close" aria-hidden="true"></i>
-            </button>
-          </div>
-          <div id="soundBody" class="flex-1 min-h-0 overflow-y-auto p-2">
-            <input
-              wf-if="state.app.v.fontOpen"
-              type="search"
-              aria-label="Search instruments"
-              placeholder="Search instruments"
-              wf-value="state.app.soundQuery"
-              wf-onkeyup="post('app.searchSounds')"
-              wf-onsearch="post('app.searchSounds')"
-              class="w-full h-9 px-3 mb-2 rounded bg-(--scr2) text-white placeholder:text-(--dim) outline-none focus-visible:outline-2 focus-visible:outline-(--red) SoundPicker-search"
-              value=""
-            />
-            <p
-              wf-if="state.app.v.soundNote"
-              class="px-2 py-3 text-(--dim) max-h-24 overflow-hidden"
-            >
-              {{state.app.v.soundNote}}
-            </p>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-1">
-              <div wf-map="x of state.app.v.presets" class="contents">
-                <h3
-                  wf-if="x.head"
-                  class="col-span-full px-2 pt-3 pb-1 text-xs text-(--dim) max-w-full truncate"
-                >
-                  {{x.head}}
-                </h3>
-                <button
-                  wf-onclick="post('app.pickSound',x.bank,x.prog)"
-                  class="h-8 px-2 rounded text-left max-w-full truncate cursor-pointer"
-                  wf-class="{{x.cls}}"
-                  value=""
-                >
-                  {{x.name}}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div
-        wf-if="state.app.exportAsk"
-        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 ExportChoice"
-        hidden=""
-      >
-        <div
-          role="dialog"
-          aria-label="What to export"
-          class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
-        >
-          <h2 class="text-lg font-semibold mb-1">What should be exported?</h2>
-          <p class="text-sm text-(--dim) mb-4">
-            This song has labeled sections. Export it whole, or each section as
-            its own file, all in one ZIP.
-          </p>
-          <div class="flex flex-col gap-2">
-            <button
-              wf-onclick="post('app.exportAs', state.app.exportAsk, 'whole')"
-              class="h-10 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ExportChoice-whole"
-              value=""
-            >
-              <i class="nf nf-fa-music w-5" aria-hidden="true"></i> The whole
-              song</button
-            ><button
-              wf-onclick="post('app.exportAs', state.app.exportAsk, 'sections')"
-              class="h-10 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ExportChoice-sections"
-              value=""
-            >
-              <i class="nf nf-fa-file_zip_o w-5" aria-hidden="true"></i> Only
-              the labeled sections (ZIP)</button
-            ><button
-              wf-onclick="post('app.cancelExport')"
-              class="h-9 px-3 self-end rounded text-(--dim) hover:text-white cursor-pointer ExportChoice-cancel"
-              value=""
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      </div>
-      <div
-        wf-if="state.app.progress"
-        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 ExportProgress"
-        hidden=""
-      >
-        <div
-          role="dialog"
-          aria-label="Export progress"
-          class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
-        >
-          <div class="flex items-baseline gap-3 mb-3">
-            <h2 class="flex-1 min-w-0 text-lg font-semibold truncate">
-              {{state.app.progress?.title}}
-            </h2>
-            <span class="shrink-0 tabular-nums text-(--dim)"
-              >{{state.app.progress?.n}}%</span
-            >
-          </div>
-          <div
-            class="h-2 rounded-full bg-(--line) overflow-hidden"
-            role="progressbar"
-            aria-label="Export progress"
-          >
+        <section id="part-1" class="scroll-mt-4 pt-20 sm:pt-28 Landing-part--1">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
             <div
-              class="h-full bg-(--yel) transition-[width] ExportProgress-bar"
-              wf-class="{{state.app.progress?.bar}}"
-            ></div>
+              class="mb-6 grid gap-x-10 gap-y-3 md:grid-cols-[1fr_1.2fr] md:items-end"
+            >
+              <h3
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                <span class="block mb-1 text-xl font-medium text-(--mute)"
+                  >Part 1</span
+                >Meet Sin
+              </h3>
+              <p class="text-lg text-(--mute) max-w-[60ch]">
+                A look around with a finished song playing, then a blank page: a
+                heartbeat on the drums, drawn note by note, copied across eight
+                bars, and edited once to change every copy.
+              </p>
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":1}'></div>
+            <dl
+              class="mt-10 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Linked patterns</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Fix a wrong note in one chorus and it’s fixed in all of them.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Copies that move alone</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Editing notes changes every copy. Moving or deleting a copy
+                  changes only that one.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">A velocity lane</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Shape loudness note by note. It’s the difference between
+                  programmed and played.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">200 steps of undo</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Agent edits included, so try the bold thing.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Snap, or don’t</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Quarter, eighth or sixteenth notes for tight rhythm, or off
+                  for loose timing.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Your keyboard is a piano</dt>
+                <dd class="mt-1 text-(--mute)">
+                  The letter keys walk up the song’s scale. Hold Shift to write
+                  what you play.
+                </dd>
+              </div>
+            </dl>
           </div>
-          <p class="mt-2 min-h-5 text-sm text-(--dim) truncate max-w-full">
-            {{state.app.progress?.detail}}
-          </p>
-        </div>
-      </div>
-      <div class="Tips fixed inset-0 z-[70] pointer-events-none">
-        <div
-          wf-map="t of state.app.tips"
-          class="Tip absolute inset-0 opacity-0 transition-opacity duration-200"
-          wf-class="{{t.cls}}"
+        </section>
+        <section id="part-2" class="scroll-mt-4 pt-20 sm:pt-28 Landing-part--2">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <div
+              class="mb-6 grid gap-x-10 gap-y-3 md:grid-cols-[1fr_1.2fr] md:items-end"
+            >
+              <h3
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                <span class="block mb-1 text-xl font-medium text-(--mute)"
+                  >Part 2</span
+                >Chords and the synth
+              </h3>
+              <p class="text-lg text-(--mute) max-w-[60ch]">
+                A pad of slow chords, drawn by hand and named by Sin. Then the
+                built-in synth, with every knob turned while the chords play so
+                you hear what it does.
+              </p>
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":2}'></div>
+            <dl
+              class="mt-10 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Key and scale</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Seven modes, shaded in the note editor, so you can see which
+                  notes will fit.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Scale only</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Notes you draw land in the key. Turn it off when you want the
+                  wrong note.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">A synth inside</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Two oscillators, a filter and an envelope: enough for basses,
+                  leads and pads.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Nearly 600 instruments</dt>
+                <dd class="mt-1 text-(--mute)">
+                  From grand pianos to drum kits. Sin downloads only the pieces
+                  your song uses.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Your own SoundFonts</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Add any SF2 or SF3 file. It stays in your browser for next
+                  time.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">A mix for every track</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Volume, delay and reverb, with the delay in time with the
+                  tempo.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section id="part-3" class="scroll-mt-4 pt-20 sm:pt-28 Landing-part--3">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <div
+              class="mb-6 grid gap-x-10 gap-y-3 md:grid-cols-[1fr_1.2fr] md:items-end"
+            >
+              <h3
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                <span class="block mb-1 text-xl font-medium text-(--mute)"
+                  >Part 3</span
+                >A melody and its variations
+              </h3>
+              <p class="text-lg text-(--mute) max-w-[60ch]">
+                A music box melody, then copies that are transposed, reversed
+                and cropped. Change the original and they all follow. Change a
+                variation and the original follows.
+              </p>
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":3}'></div>
+            <dl
+              class="mt-10 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Reverse and invert</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Play a copy backwards, or turn it upside down in the key.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Half speed, double speed</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Stretch a motif until it breathes, or squeeze it into a fill.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Fit to the chords</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Write a riff once, and its copies move with the harmony.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Share only half</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Follow just the rhythm, or just the pitches, and let the rest
+                  be new.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Fork a copy</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Keep the idea, lose the link, and leave the other choruses
+                  alone.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Overlapping patterns</dt>
+                <dd class="mt-1 text-(--mute)">
+                  The end of a riff can also be the start of its answer.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section id="part-4" class="scroll-mt-4 pt-20 sm:pt-28 Landing-part--4">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <div
+              class="mb-6 grid gap-x-10 gap-y-3 md:grid-cols-[1fr_1.2fr] md:items-end"
+            >
+              <h3
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                <span class="block mb-1 text-xl font-medium text-(--mute)"
+                  >Part 4</span
+                >The agent joins in
+              </h3>
+              <p class="text-lg text-(--mute) max-w-[60ch]">
+                An agent’s bass, harp and cello go in, two mistakes included.
+                Then fixing, mixing, arpeggios, undo, and the finished song.
+              </p>
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":4}'></div>
+            <dl
+              class="mt-10 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Arpeggios as an effect</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Your notes stay written as chords. Only the playback is broken
+                  up.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Mono and glide</dt>
+                <dd class="mt-1 text-(--mute)">
+                  One note takes over from the last, like a voice or a bowed
+                  string.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Record what you play</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Letter keys, a MIDI keyboard or a microphone.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Audio and video tracks</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Line up recordings and film with the bars.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">WAV, MP3 and OGG</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Export the whole song, or each labeled section as its own
+                  file.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Song files</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Save a song, share it, and open it somewhere else.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section id="part-5" class="scroll-mt-4 pt-20 sm:pt-28 Landing-part--5">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <div
+              class="mb-6 grid gap-x-10 gap-y-3 md:grid-cols-[1fr_1.2fr] md:items-end"
+            >
+              <h3
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                <span class="block mb-1 text-xl font-medium text-(--mute)"
+                  >Part 5</span
+                >The score and the next chord
+              </h3>
+              <p class="text-lg text-(--mute) max-w-[60ch]">
+                Sheet music appears as a melody goes in. Sin names the chords it
+                hears, and suggests where to go next, grouped by how each choice
+                feels.
+              </p>
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":5}'></div>
+            <dl
+              class="mt-10 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">A score that keeps up</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Beams, rests, ties and key signatures, rewritten with every
+                  edit.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Click a written note</dt>
+                <dd class="mt-1 text-(--mute)">
+                  It’s selected in the piano roll too. Work from whichever you
+                  read best.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Chords, by ear</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Sin listens to every part and names the harmony. You have the
+                  last word.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Ideas for the next chord</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Stay close, build tension or step outside, and hear each one
+                  first.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">In your style</dt>
+                <dd class="mt-1 text-(--mute)">
+                  The new chord arrives in the figure your piano was already
+                  playing.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">The circle of fifths</dt>
+                <dd class="mt-1 text-(--mute)">
+                  See how far from home you are.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section id="part-6" class="scroll-mt-4 pt-20 sm:pt-28 Landing-part--6">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <div
+              class="mb-6 grid gap-x-10 gap-y-3 md:grid-cols-[1fr_1.2fr] md:items-end"
+            >
+              <h3
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                <span class="block mb-1 text-xl font-medium text-(--mute)"
+                  >Part 6</span
+                >One bar becomes a whole song
+              </h3>
+              <p class="text-lg text-(--mute) max-w-[60ch]">
+                Five notes become a verse, a chorus and a small band. Then the
+                very first bar changes, and you hear the whole song change with
+                it.
+              </p>
+            </div>
+            <div wf-component="TourPlayer" wf-props='{"part":6}'></div>
+            <dl
+              class="mt-10 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">Roles in color</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Yellow for the root, green for the third, red for tension. See
+                  why a note sounds the way it does.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">A second voice</dt>
+                <dd class="mt-1 text-(--mute)">
+                  Add a third or a sixth that follows the tune and the chords.
+                </dd>
+              </div>
+              <div class="border-t border-(--rule) pt-3">
+                <dt class="text-xl font-semibold">
+                  Turn a verse into a chorus
+                </dt>
+                <dd class="mt-1 text-(--mute)">
+                  Copy a labeled section with everything in it, still linked,
+                  and give it new chords.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section
+          id="agent"
+          class="scroll-mt-0 mt-24 sm:mt-32 bg-(--scr) text-(--ivory) py-20 sm:py-28"
         >
           <div
-            class="Tip-ring absolute rounded-md outline-3 outline-(--red) shadow-[0_0_0_6px_rgb(240_82_63/0.3)] animate-pulse"
-          ></div>
-          <div
-            class="Tip-box absolute w-max rounded-md bg-(--ink) text-white shadow-xl max-w-md px-4 py-3 text-lg leading-snug"
+            class="mx-auto w-full max-w-[1240px] px-5 sm:px-8 grid gap-x-16 gap-y-10 lg:grid-cols-[1fr_1.25fr]"
           >
-            <span class="Tip-arrow absolute rotate-45 bg-(--ink) size-3"></span
-            ><strong
-              wf-if="t.title"
-              class="Tip-title relative block font-semibold truncate max-w-full mb-1 text-xl"
-              >{{t.title}}</strong
-            ><span
-              class="Tip-text relative block whitespace-pre-line overflow-hidden max-h-96"
-              >{{t.text}}</span
+            <div>
+              <h2
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                Say what you want to hear
+              </h2>
+              <p class="mt-5 text-(--dim) max-w-[52ch]">
+                Most AI music tools take a prompt and hand back a finished
+                recording. Sin puts the agent inside your session. It works on
+                the same notes, patterns, sounds and mixer you do, so everything
+                it makes is yours to open up, change or undo.
+              </p>
+              <p class="mt-4 text-(--dim) max-w-[52ch]">
+                Set a loop, let it run, and listen while the agent writes ahead
+                of the playhead. It sees what you’ve selected, so “make this bit
+                sadder” works.
+              </p>
+            </div>
+            <dl class="grid gap-y-0">
+              <div class="border-t border-(--line) py-4">
+                <dt class="text-2xl font-semibold">“Make the bass funkier”</dt>
+                <dd class="mt-1 text-(--dim)">
+                  It picks a slap bass and writes a syncopated line over your
+                  chords, in one undo step.
+                </dd>
+              </div>
+              <div class="border-t border-(--line) py-4">
+                <dt class="text-2xl font-semibold">“Match the drums”</dt>
+                <dd class="mt-1 text-(--dim)">
+                  It reads the new bass, locks the kick to it, and adds ghost
+                  notes and fills.
+                </dd>
+              </div>
+              <div class="border-t border-(--line) py-4">
+                <dt class="text-2xl font-semibold">“Undo the funky funk”</dt>
+                <dd class="mt-1 text-(--dim)">
+                  It takes back the whole thing at once.
+                </dd>
+              </div>
+              <div class="border-t border-(--line) py-4">
+                <dt class="text-2xl font-semibold">
+                  “What does this knob do?”
+                </dt>
+                <dd class="mt-1 text-(--dim)">
+                  Click the knob, then ask. It points at it, explains it, and
+                  sweeps it so you hear the difference.
+                </dd>
+              </div>
+              <div class="border-t border-(--line) py-4">
+                <dt class="text-2xl font-semibold">
+                  “The lead’s getting lost”
+                </dt>
+                <dd class="mt-1 text-(--dim)">
+                  It exports each track, measures the loudness and rebalances.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+        <section id="run" class="scroll-mt-4 pt-20 sm:pt-28">
+          <div
+            class="mx-auto w-full max-w-[1240px] px-5 sm:px-8 grid gap-x-16 gap-y-10 lg:grid-cols-2"
+          >
+            <div>
+              <h2
+                class="text-4xl sm:text-5xl font-semibold leading-[1.02] text-balance"
+              >
+                Run it with your agent
+              </h2>
+              <p class="mt-4 text-(--mute) max-w-[52ch]">
+                You can make music right here in the browser. To bring an agent,
+                run Sin on your own computer. You need
+                <a
+                  href="https://nodejs.org"
+                  class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  >Node.js</a
+                >
+                18 or newer.
+              </p>
+              <p class="mt-4 text-(--mute) max-w-[52ch]">
+                Open your coding agent in the folder (Sin works best with
+                <a
+                  href="https://claude.com/claude-code"
+                  class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  >Claude Code</a
+                >) and ask it to “start everything up”. Or run
+                <code class="font-mono text-[0.85em]">npm start</code> yourself.
+                The
+                <a
+                  href="https://github.com/guiprav2/sin#readme"
+                  class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  >README</a
+                >
+                has the details.
+              </p>
+            </div>
+            <pre
+              class="self-start overflow-x-auto rounded-lg bg-(--scr) text-(--ivory) p-5 sm:p-6 text-base leading-relaxed font-mono"
+            ><code>git clone https://github.com/guiprav2/sin.git
+cd sin
+npm start</code></pre>
+          </div>
+        </section>
+        <section id="keys" class="scroll-mt-4 pt-20 sm:pt-28 pb-24">
+          <div class="mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+            <h2 class="text-4xl sm:text-5xl font-semibold leading-[1.02]">
+              Keys worth knowing
+            </h2>
+            <dl class="mt-8 grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >Space</kbd
+                  >
+                </dt>
+                <dd>Play or pause</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >Home</kbd
+                  >
+                </dt>
+                <dd>Back to start</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >1 2 3</kbd
+                  >
+                </dt>
+                <dd>Select, draw, erase</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >← →</kbd
+                  >
+                </dt>
+                <dd>Nudge in time</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >Ctrl+↑ ↓</kbd
+                  >
+                </dt>
+                <dd>Transpose a step</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >Ctrl+G</kbd
+                  >
+                </dt>
+                <dd>Make a pattern</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >Ctrl+D</kbd
+                  >
+                </dt>
+                <dd>Duplicate</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >Ctrl+Z</kbd
+                  >
+                </dt>
+                <dd>Undo</dd>
+              </div>
+              <div
+                class="flex items-center gap-4 border-t border-(--rule) py-3"
+              >
+                <dt class="w-28 shrink-0">
+                  <kbd
+                    class="inline-block rounded bg-(--key) px-2.5 py-1 text-base font-semibold shadow-[0_2px_0_#9b9f98]"
+                    >A to K</kbd
+                  >
+                </dt>
+                <dd>Play the scale</dd>
+              </div>
+            </dl>
+            <p class="mt-6 text-(--mute)">On a Mac, use Cmd for Ctrl.</p>
+            <a
+              href="app.html"
+              class="inline-flex items-center justify-center rounded font-semibold cursor-pointer active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--scr) text-(--ivory) shadow-[0_2px_0_#6f746e] hover:bg-(--line) mt-10 h-14 px-7 text-2xl"
+              >Open Sin</a
             >
           </div>
+        </section>
+      </main>
+      <footer class="border-t border-(--rule) py-8 text-base text-(--mute)">
+        <div
+          class="mx-auto w-full max-w-[1240px] px-5 sm:px-8 flex flex-wrap gap-x-8 gap-y-3"
+        >
+          <p class="mr-auto max-w-[70ch]">
+            © 2026 Vessel Software. The music you make with Sin is yours. Built
+            with
+            <a
+              href="https://www.webfoundry.app"
+              class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+              >Webfoundry</a
+            >.
+          </p>
+          <a
+            href="https://github.com/guiprav2/sin/blob/master/LICENSE"
+            class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >License</a
+          ><a
+            href="https://github.com/guiprav2/sin#credits"
+            class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >Credits</a
+          ><a
+            href="https://github.com/guiprav2/sin"
+            class="underline decoration-2 decoration-(--red) underline-offset-4 hover:text-(--deep) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+            >GitHub</a
+          >
         </div>
-      </div>
+      </footer>
     </div>
   </body>
 </html>

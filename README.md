@@ -21,6 +21,7 @@ Sin runs in the browser. Write a riff once and have every copy follow your edits
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Good to know](#good-to-know)
 - [Find your way around the code](#find-your-way-around-the-code)
+- [License](#license)
 
 ## Get started
 
@@ -45,8 +46,8 @@ Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs),
 
 When the user asks to start Sin, or to "start everything up":
 
-1. Run `npm start` from the repository root **in the background**: it keeps running. The first run installs dependencies by itself. It serves the app on `http://localhost:8780`, starts the bridge on `127.0.0.1:8786`, and opens the browser. If something already runs on either port, it says so and reuses it.
-2. Wait for the line `Sin is at http://localhost:8780/`, then run `node bin/sin.mjs ping` every few seconds until it prints `pong` (the page connects within a few seconds of opening). If no browser opened, give the user the URL.
+1. Run `npm start` from the repository root **in the background**: it keeps running. The first run installs dependencies by itself. It serves the app on `http://localhost:8780/app.html` (and its landing page on `/`), starts the bridge on `127.0.0.1:8786`, and opens the browser. If something already runs on either port, it says so and reuses it.
+2. Wait for the line `Sin is at http://localhost:8780/app.html`, then run `node bin/sin.mjs ping` every few seconds until it prints `pong` (the page connects within a few seconds of opening). If no browser opened, give the user the URL.
 3. Tell the user to click the page once, so the browser allows sound.
 4. Run `node bin/sin.mjs ops` and `node bin/sin.mjs state.get`, and read [The harness bridge](#the-harness-bridge-jamming-with-an-agent) below before changing anything.
 5. **Before your first change in a session, ask the user whether you should control looping and playback,** so they can hear each change as you make it. If yes, loop the bars you're working on (`transport.loop`), keep Sin playing (`transport.play`), move the loop as the work moves, and stop when they ask. If no, leave playback and the loop to them: never start, stop, seek or change the loop yourself. Then you're ready to jam.
@@ -54,6 +55,8 @@ When the user asks to start Sin, or to "start everything up":
 Ports can be changed with `SIN_PORT` and `SIN_BRIDGE_PORT`, and `SIN_OPEN=0` skips opening the browser.
 
 ## The tour, and what each feature does for you
+
+**You can also play every part inside a real Sin:** open `http://localhost:8780/`, Sin's landing page, or go straight to one with `http://localhost:8780/app.html?tour=1` (0 to 6). Click anything during a tour and it waits while you try things, then puts them back when it goes on. With `?tour` in the address there's no Song menu: Sin saves nothing, can't open or export songs, and leaves the song you're working on alone.
 
 Start with the 90-second glance. Then Parts 1 to 4 build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. Part 5 starts another song to show the score and the chords, and Part 6 grows a whole song from a single bar. After each video comes a reference for the features it shows. *Lantern in the Fog* is in [`songs/`](songs), so you can open it and pick it apart.
 
@@ -459,9 +462,11 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 
 | Path | What's there |
 |---|---|
-| `pages/index.html` | The app's page |
-| `pages/ref.html` | The original static design, for reference |
+| `pages/app.html` | The app's page |
+| `pages/index.html`, `components/TourPlayer.html` | The landing page, and the frame each tour plays in |
 | `controllers/App.js` | Editing, playback, recording and everything on screen |
+| `controllers/Landing.js` | The landing page: one tour plays at a time |
+| `lib/tour/` | The tour's seven parts, and the player for `app.html?tour=…`. `docs/tour/` plays parts 0, 5 and 6 over the bridge instead |
 | `lib/encode.js` | WAV, MP3 and OGG export (MP3 and OGG through `lib/vendor/wasm-media-encoders`, WebAssembly builds of LAME and libvorbis) |
 | `lib/zip.js` | The ZIP writer for exporting sections |
 | `lib/patterns.js` | Linked patterns and variations |
@@ -479,9 +484,14 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 
 Changing Sin's own code with an agent? Have it read [AGENTS.md](AGENTS.md) first. Sin is built with [Webfoundry](https://www.webfoundry.app), and AGENTS.md covers its page format, though you don't need Webfoundry to run Sin.
 
+## License
+
+Sin is proprietary: © 2026 Vessel Software, all rights reserved. You may run it, and change your own copy, for your own use, but not distribute it or host it for others. The music you make with it is yours. See [LICENSE](LICENSE) for the terms, and the credits below for the parts under their own licenses.
+
 ## Credits
 
-- **[Webfoundry](https://www.webfoundry.app)**, the visual editor and runtime Sin is built with
+- **[Webfoundry](https://www.webfoundry.app)** by Vessel Software, the visual editor Sin is built with. The editor is proprietary; its runtime, included here, is under the ISC license ([license](webfoundry/LICENSE))
 - **[Bravura](https://github.com/steinbergmedia/bravura)** by Steinberg, for the music symbols in the score ([license](lib/vendor/bravura/LICENSE))
+- **[wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders)** by arseneyr, for MP3 and Ogg export ([license](lib/vendor/wasm-media-encoders/LICENSE)), built from [LAME](https://lame.sourceforge.io) ([LGPL](lib/vendor/wasm-media-encoders/LICENSE-lame.txt)), [libogg](https://xiph.org/ogg/) ([BSD](lib/vendor/wasm-media-encoders/LICENSE-libogg.txt)) and [libvorbis](https://xiph.org/vorbis/) ([BSD](lib/vendor/wasm-media-encoders/LICENSE-libvorbis.txt))
 - **[GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)** by S. Christian Collins ([license](soundfonts/generaluser-LICENSE.txt))
 - **[MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/)**, adapted by S. Christian Collins from Michael Cowgill's mono version of FluidR3 by Frank Wen ([license](soundfonts/musescore-LICENSE.md))

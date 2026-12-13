@@ -1,0 +1,21 @@
+Copyright (c) 2026 Vessel Software. All rights reserved.
+
+Sin, meaning everything in this repository except as noted below, is
+proprietary. You may download it and run it, unmodified or changed for your own
+use, on computers you control. No permission is granted to distribute,
+sublicense, sell or host it, or modified versions of it, for others.
+
+Exceptions:
+
+- The Webfoundry runtime, in webfoundry/, is under the ISC license. See
+  webfoundry/LICENSE.
+- Third-party files stay under their own licenses, including those in
+  lib/vendor/ (the Bravura music font and the audio encoders) and the
+  SoundFonts in soundfonts/. Nothing here limits the rights those licenses give
+  you, such as replacing the LAME MP3 encoder with your own build of it.
+
+Music you make with Sin is yours.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL VESSEL SOFTWARE BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

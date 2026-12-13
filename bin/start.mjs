@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Starts everything: serves Sin at http://localhost:8780, starts the harness bridge, and opens the browser.
+// Starts everything: serves Sin at http://localhost:8780/app.html (its landing page is at /), starts the harness bridge, and opens the browser.
 // Env: SIN_PORT (8780), SIN_BRIDGE_PORT (8786), SIN_OPEN=0 to not open a browser. Ctrl+C stops both.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let port = Number(process.env.SIN_PORT || 8780), bridgePort = Number(process.env.SIN_BRIDGE_PORT || 8786);
-let url = `http://localhost:${port}/` + (bridgePort === 8786 ? '' : `?bridgePort=${bridgePort}`);
+let url = `http://localhost:${port}/app.html` + (bridgePort === 8786 ? '' : `?bridgePort=${bridgePort}`);
 
 if (!fs.existsSync(path.join(root, 'node_modules', 'ws'))) {
   console.log('Installing dependencies (first run)...');

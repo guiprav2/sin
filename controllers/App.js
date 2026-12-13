@@ -12,6 +12,8 @@ import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, roles, root
 import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
+import { OFF, store, touring } from '../lib/tour/mode.js';
+import { Player } from '../lib/tour/player.js';
 
 let ROWS = 20;
 let SPEEDS = [[4, '¼×', 'four times as slow'], [2, '½×', 'twice as slow'], [1, '1×', ''], [0.5, '2×', 'twice as fast'], [0.25, '4×', 'four times as fast']];
@@ -108,8 +110,9 @@ export default class App {
     song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     sectionId: 0, sectionName: '', exportAsk: '', progress: null,
-    view: { bar: 0, bars: 8, top: 76 }, score: localStorage.getItem(SCORE) !== 'off', roles: localStorage.getItem(ROLES) === 'on', v: {}, tips: [],
+    view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
+    tour: null, // The tour's bar, on app.html?tour=… (see lib/tour/player.js)
     harmony: false, chordSel: null, chordRoot: '0', chordKind: '', next: { at: 0, len: 'bar', style: 'plain', track: 0 },
   };
 
@@ -124,10 +127,11 @@ export default class App {
   redos = [];
   cache = new Map();
   tips = new Tips(this); // Pointers a harness shows, see lib/tips.js
+  tour = touring ? new Player(this) : null;
 
   constructor() {
     let song = null;
-    try { song = JSON.parse(localStorage.getItem(STORAGE)); } catch (err) { console.warn('Saved song unreadable', err); }
+    try { song = JSON.parse(store.getItem(STORAGE)); } catch (err) { console.warn('Saved song unreadable', err); }
     let first = !song?.tracks;
     this.state.song = first ? demo() : upgrade(song);
     this.state.trackId = this.state.song.tracks[0]?.id;
@@ -223,7 +227,7 @@ export default class App {
   knobs = KNOBS;
 
   store() {
-    try { localStorage.setItem(STORAGE, this.saved); } catch (err) { this.say("This browser's storage is full, so the song isn't being saved."); }
+    try { store.setItem(STORAGE, this.saved); } catch (err) { this.say("This browser's storage is full, so the song isn't being saved."); }
   }
 
   travel(from, to) {
@@ -862,6 +866,7 @@ export default class App {
       this.engine.sync(this.song);
     }
     this.engine.ctx.resume();
+    this.tour?.claim();
     return this.engine;
   }
 
@@ -904,6 +909,7 @@ export default class App {
   }
 
   start() {
+    if (this.tour && !this.tour.mayPlay()) return;
     this.stopTrying();
     this.stopStepping();
     let engine = this.audio(), { loop } = this.song;
@@ -1528,7 +1534,9 @@ export default class App {
       });
       if (tl) this.sizes.observe(tl);
       this.refresh();
-      Bridge.start(this.harness ||= harness(this));
+      this.harness ||= harness(this);
+      if (touring) this.tour.init();
+      else Bridge.start(this.harness);
       if (this.song.tracks.some(t => t.clips?.length)) this.restoreMedia();
     },
 
@@ -1540,6 +1548,7 @@ export default class App {
       removeEventListener('pointerdown', this.onTouch, true);
       this.sizes?.disconnect();
       this.halt();
+      this.tour?.quit();
       Bridge.stop();
     },
 
@@ -1594,11 +1603,13 @@ export default class App {
 
     saveFile: () => {
       this.state.menu = '';
+      if (touring) return this.say(OFF);
       this.download(new Blob([JSON.stringify(this.song)], { type: 'application/json' }), `${this.song.name || 'Song'}.sin.json`);
     },
 
     openFile: async () => {
       this.state.menu = '';
+      if (touring) return this.say(OFF);
       let file = await this.pick('.json');
       let song;
       try { song = JSON.parse(await file.text()); } catch (err) { /* handled below */ }
@@ -1608,6 +1619,7 @@ export default class App {
     // format: wav, mp3 or ogg. A song with labeled sections asks first whether to export it whole or section by section.
     exportSong: async (format = 'wav') => {
       this.state.menu = '';
+      if (touring) return this.say(OFF);
       if (this.song.sections?.length) this.state.exportAsk = format;
       else await this.actions.exportAs(format, 'whole');
     },
@@ -1615,6 +1627,7 @@ export default class App {
     // which: whole or sections.
     exportAs: async (format, which) => {
       this.state.exportAsk = '';
+      if (touring) return this.say(OFF);
       let { name } = FORMATS[format], sections = which === 'sections';
       try {
         await this.withProgress(sections ? `Exporting sections as ${name}` : `Exporting as ${name}`, async progress => {
@@ -1627,6 +1640,13 @@ export default class App {
         this.say(`Couldn't export as ${name}. ${err.message}.`);
       }
     },
+
+    // The tour's bar
+    tourGo: () => this.tour.go(),
+    tourPause: () => this.tour.pause(),
+    tourSkip: () => this.tour.skip(),
+    tourRestart: () => this.tour.start(),
+    tourNext: () => this.tour.next(),
 
     cancelExport: () => { this.state.exportAsk = ''; },
 
@@ -1980,7 +2000,7 @@ export default class App {
     // Colors notes by what they do over their chord, instead of by pattern.
     toggleRoles: on => {
       this.state.roles = on ?? !this.state.roles;
-      try { localStorage.setItem(ROLES, this.state.roles ? 'on' : 'off'); } catch (err) { console.warn('Not saved', err); }
+      try { store.setItem(ROLES, this.state.roles ? 'on' : 'off'); } catch (err) { console.warn('Not saved', err); }
       this.refresh();
     },
 
@@ -1995,7 +2015,7 @@ export default class App {
 
     toggleScore: on => {
       this.state.score = on ?? !this.state.score;
-      try { localStorage.setItem(SCORE, this.state.score ? 'on' : 'off'); } catch (err) { console.warn('Not saved', err); }
+      try { store.setItem(SCORE, this.state.score ? 'on' : 'off'); } catch (err) { console.warn('Not saved', err); }
       this.refresh();
     },
 
