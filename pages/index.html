@@ -70,12 +70,12 @@
               aria-label="Play or pause (Space)"
               title="Play or pause (Space)"
               wf-onclick="post('app.togglePlay')"
-              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-14 Transport-play"
+              class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) w-14 nf-fa-play nf Transport-play"
               value=""
             >
               <i
                 class="nf"
-                wf-class="{{state.app.playing?'nf-fa-pause':'nf-fa-play'}}"
+                wf-class="{{replaces nf-fa-play: state.app.playing?'nf-fa-pause':'nf-fa-play'}}"
                 aria-hidden="true"
               ></i></button
             ><button
@@ -947,15 +947,22 @@
               aria-label="Chords"
               class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-3 NextChord"
             >
-              <div wf-if="state.app.v.chordPicked" class="flex flex-col gap-2 pb-3 border-b border-[#a9ada6] Chord">
+              <div
+                wf-if="state.app.v.chordPicked"
+                class="flex flex-col gap-2 pb-3 border-b border-[#a9ada6] Chord"
+              >
                 <div>
-                  <h2 class="text-lg font-semibold leading-tight max-w-full truncate Chord-name">
+                  <h2
+                    class="text-lg font-semibold leading-tight max-w-full truncate Chord-name"
+                  >
                     {{state.app.v.chordTitle}}
                   </h2>
                   <p class="text-(--mute) max-w-full truncate Chord-where">
                     {{state.app.v.chordWhere}}
                   </p>
-                  <p class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 Chord-notes">
+                  <p
+                    class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 Chord-notes"
+                  >
                     {{state.app.v.chordNotes}}
                   </p>
                 </div>
@@ -965,13 +972,41 @@
                     wf-value="state.app.chordRoot"
                     wf-onchange="post('app.setChord')"
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-root"
-                  ><option value="0" selected="">C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">D♯ / E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯ / G♭</option><option value="7">G</option><option value="8">G♯ / A♭</option><option value="9">A</option><option value="10">A♯ / B♭</option><option value="11">B</option></select
+                    value="0"
+                  >
+                    <option value="0" selected="">C</option>
+                    <option value="1">C♯ / D♭</option>
+                    <option value="2">D</option>
+                    <option value="3">D♯ / E♭</option>
+                    <option value="4">E</option>
+                    <option value="5">F</option>
+                    <option value="6">F♯ / G♭</option>
+                    <option value="7">G</option>
+                    <option value="8">G♯ / A♭</option>
+                    <option value="9">A</option>
+                    <option value="10">A♯ / B♭</option>
+                    <option value="11">B</option></select
                   ><select
                     aria-label="Kind of this chord"
                     wf-value="state.app.chordKind"
                     wf-onchange="post('app.setChord')"
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-kind"
-                  ><option value="" selected="">major</option><option value="m">minor</option><option value="7">7</option><option value="m7">minor 7</option><option value="maj7">major 7</option><option value="6">6</option><option value="m6">minor 6</option><option value="sus4">sus4</option><option value="sus2">sus2</option><option value="dim">diminished</option><option value="m7b5">minor 7♭5</option><option value="dim7">diminished 7</option><option value="aug">augmented</option></select>
+                    value=""
+                  >
+                    <option value="" selected="">major</option>
+                    <option value="m">minor</option>
+                    <option value="7">7</option>
+                    <option value="m7">minor 7</option>
+                    <option value="maj7">major 7</option>
+                    <option value="6">6</option>
+                    <option value="m6">minor 6</option>
+                    <option value="sus4">sus4</option>
+                    <option value="sus2">sus2</option>
+                    <option value="dim">diminished</option>
+                    <option value="m7b5">minor 7♭5</option>
+                    <option value="dim7">diminished 7</option>
+                    <option value="aug">augmented</option>
+                  </select>
                 </div>
                 <button
                   wf-if="state.app.v.chordPinned"
@@ -984,7 +1019,9 @@
               </div>
               <div class="flex items-start gap-2">
                 <div class="flex-1 min-w-0">
-                  <h2 class="text-lg font-semibold leading-tight max-w-full truncate NextChord-title">
+                  <h2
+                    class="text-lg font-semibold leading-tight max-w-full truncate NextChord-title"
+                  >
                     {{state.app.v.nextTitle}}
                   </h2>
                   <p class="text-(--mute) max-w-full truncate NextChord-where">
@@ -1027,14 +1064,23 @@
                     wf-value="state.app.next.len"
                     wf-onchange="post('app.nextChanged')"
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-length"
-                  ><option value="half">2 beats</option><option value="bar" selected="">1 bar</option><option value="two">2 bars</option></select
+                    value="bar"
+                  >
+                    <option value="half">2 beats</option>
+                    <option value="bar" selected="">1 bar</option>
+                    <option value="two">2 bars</option></select
                   ><select
                     id="nextTrack"
                     aria-label="Track the chord goes on"
                     wf-onchange="post('app.nextTrack',event)"
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-track"
+                    value="{{t.name}}"
                   >
-                    <option wf-map="t of state.app.v.nextTracks">
+                    <option
+                      wf-map="t of state.app.v.nextTracks"
+                      value="{{t.name}}"
+                      selected=""
+                    >
                       {{t.name}}
                     </option>
                   </select>
@@ -1078,7 +1124,8 @@
                       >{{c.name}}</span
                     ><span class="text-(--mute) max-w-16 truncate"
                       >{{c.roman}}</span
-                    ><span class="ml-auto text-xs text-(--mute) max-w-24 truncate"
+                    ><span
+                      class="ml-auto text-xs text-(--mute) max-w-24 truncate"
                       >{{c.tag}}</span
                     ></span
                   ><span
@@ -1090,7 +1137,8 @@
               <div class="flex flex-col gap-1.5">
                 <h3 class="font-medium">Circle of fifths</h3>
                 <p class="text-(--mute)">
-                  Neighbors sound close, far sides sound strange. Light ones belong to the key. Click any to hear it.
+                  Neighbors sound close, far sides sound strange. Light ones
+                  belong to the key. Click any to hear it.
                 </p>
                 <div
                   class="NextChord-circle"

@@ -8,7 +8,7 @@ Sin runs in the browser. Write a riff once and have every copy follow your edits
 
 - [Get started](#get-started)
 - [The tour, and what each feature does for you](#the-tour-and-what-each-feature-does-for-you)
-  - [Part 1: Meet Sin](#part-1-meet-sin) · [Part 2: Chords and the synth](#part-2-chords-and-the-synth) · [Part 3: A melody and its variations](#part-3-a-melody-and-its-variations) · [Part 4: The agent joins in](#part-4-the-agent-joins-in)
+  - [Part 1: Meet Sin](#part-1-meet-sin) · [Part 2: Chords and the synth](#part-2-chords-and-the-synth) · [Part 3: A melody and its variations](#part-3-a-melody-and-its-variations) · [Part 4: The agent joins in](#part-4-the-agent-joins-in) · [Part 5: The score and the next chord](#part-5-the-score-and-the-next-chord)
 - [The harness bridge: jamming with an agent](#the-harness-bridge-jamming-with-an-agent)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Good to know](#good-to-know)
@@ -47,7 +47,7 @@ Ports can be changed with `SIN_PORT` and `SIN_BRIDGE_PORT`, and `SIN_OPEN=0` ski
 
 ## The tour, and what each feature does for you
 
-Four short videos build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. After each video comes a reference for the features it shows. The finished song is in [`songs/`](songs), so you can open it and pick it apart.
+Four short videos build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. A fifth starts another song to show the score and the chords. After each video comes a reference for the features it shows. The finished song is in [`songs/`](songs), so you can open it and pick it apart.
 
 ### Part 1: Meet Sin
 
@@ -67,9 +67,6 @@ A look around with the finished song playing, then a blank song: a heartbeat dra
 | **Cut, copy, paste and duplicate** | Reuse a phrase as independent notes, for when you don't want a link. |
 | **Velocity lane** | Shape loudness note by note. It's the difference between programmed and played. |
 | **Snap** | Quarter, eighth or sixteenth notes for tight rhythm, or off for loose timing. |
-| **Live score** | See the selected track as sheet music, right above its notes and redrawn as you edit: clefs, key signature, beams, ties, voices and drum notation are worked out for you. Click a written note to select it, and press **Score** to hide it. Rhythms are tidied to what a musician would write, and it's easiest to read at 8 bars or fewer. |
-| **Chord names** | Read the harmony above the notes, with changes inside a bar and passing notes left out. Click a chord to see its notes or correct it, or drag along the row to name some beats yourself. Turn off **Listen to it for chords** on a track whose melody confuses things. |
-| **Next chord** | Press **Chords** and hear what could come next, grouped by feel: come home, move away, build tension, surprise me. Each is played after the bar before it, with a line on why it works, and the circle of fifths shows how far from home it is. **Plain** holds the chord; **In style** plays it the way the track has been playing. **Add** writes it as a pattern. |
 | **Zoom and scroll** | Go from two bars of detail to sixteen bars of context. |
 | **Undo and redo** | Up to 200 steps, agent edits included. Try the bold thing. |
 
@@ -103,7 +100,6 @@ A pad of slow chords, drawn by hand and named by Sin, then the built-in synth: w
 | **Key and scale** | Major, minor, dorian, phrygian, lydian, mixolydian and harmonic minor, with the scale shaded in the note editor. You can see which notes will fit. |
 | **Scale only** | Notes you draw or drag land in the key, so experiments rarely sound wrong. Turn it off when you want the wrong note. |
 | **Transpose** | Shift a phrase by a step or an octave. Steps can stay in the key, so a melody keeps its shape *and* its mood. |
-| **Chord names** | Sin reads the chord in each bar, so you know what you wrote and what you're soloing over. |
 | **Reverse** | Flip a phrase in time. A cheap, reliable way to get a second idea out of the first. |
 | **Meter** | 2/4 to 7/4, for waltzes and odd grooves. |
 
@@ -178,6 +174,22 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 | **Sections** | Label stretches of the song ("Chorus", "Level up") in the row under the arrangement's bar numbers: **Add section** labels the loop, or the playhead's bar. Click a label to jump there, rename it, loop it or delete it. Labels also show above the note editor. |
 | **Export by section** | When a song has sections, export asks whether you want the whole song or a ZIP with one file per section, named after its label in snake_case (`level_up.ogg`). Each file starts on its section's first note and runs until its echoes fade. Handy for game sound effects. |
 | **Local by default** | No account, and Sin doesn't upload your songs or recordings. |
+
+### Part 5: The score and the next chord
+
+[![Part 5: The score and the next chord (7 min)](docs/tour/sin-tour-5-the-score-and-the-next-chord.jpg)](docs/tour/sin-tour-5-the-score-and-the-next-chord.mp4)
+
+A new song, *Sunday Letter*: a melody turns into sheet music as it's written, a piano joins on two staves, and Sin names the chords. Then it suggests what could come next, and four chords picked from its ideas finish the phrase.
+
+To watch it play itself in your own Sin, run `node docs/tour/score-and-chords.mjs` with the page open. It brings your song back at the end. Space pauses, Right skips ahead, and Q stops.
+
+#### Reading and finding chords
+
+| Feature | What it does for you |
+|---|---|
+| **Live score** | See the selected track as sheet music, right above its notes and redrawn as you edit: clefs, key signature, beams, ties, voices and drum notation are worked out for you. Click a written note to select it, and press **Score** to hide it. Rhythms are tidied to what a musician would write, and it's easiest to read at 8 bars or fewer. |
+| **Chord names** | Read the harmony above the notes, with changes inside a bar and passing notes left out. Click a chord to see its notes or correct it, or drag along the row to name some beats yourself. Turn off **Listen to it for chords** on a track whose melody confuses things. |
+| **Next chord** | Press **Chords** and hear what could come next, grouped by feel: come home, move away, build tension, surprise me. Each is played after the bar before it, with a line on why it works, and the circle of fifths shows how far from home it is. **Plain** holds the chord; **In style** plays it the way the track has been playing. **Add** writes it as a pattern. |
 
 ## The harness bridge: jamming with an agent
 

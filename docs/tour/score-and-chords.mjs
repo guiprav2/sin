@@ -91,6 +91,7 @@ let scenes = [
     await batch(['song.new'], ['song.set', { name: 'Sunday Letter', tempo: TEMPO, key: { root: 'C', mode: 'major' } }], ['track.set', { track: 'Lead', name: 'Melody', vol: 0.7, rev: 0.4, dly: 0.1 }], ['track.remove', { track: 'Drums' }]);
     await sin('sound.set', { track: 'Melody', font: 'generaluser', bank: 0, prog: 73 });
     await sin('view.set', { bar: 1, bars: 4, top: 81, score: true, chords: false, tool: 'select' });
+    await tip('Header-title', 'Part 5: The score and the next chord', 'Sin writes sheet music as you work, names the chords it hears, and suggests where to go next.');
     await tip('PianoRoll-score', 'A live score', 'Sin now writes your music as sheet music while you work. Watch this empty staff as a melody goes in.', { after: 0.3 });
     for (let n of line(MELODY)) {
       await sin('notes.add', { track: 'Melody', notes: [n] });
