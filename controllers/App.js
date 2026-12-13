@@ -8,6 +8,10 @@ import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
 import { Tips, bem, touched } from '../lib/tips.js';
+import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, rootName, same, timeline, toneNames, tones } from '../lib/harmony.js';
+import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
+import { compose, engrave } from '../lib/score.js';
+import { snake, zip } from '../lib/zip.js';
 
 let ROWS = 20;
 // A variation's shape in a few characters: ⇄ backwards, +2 steps, -12st semitones, ✂ cropped.
@@ -22,7 +26,7 @@ let KEY_ROWS = [
   ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK'],
   ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'],
 ];
-let STORAGE = 'sin.song';
+let STORAGE = 'sin.song', SCORE = 'sin.score';
 // The rack's blocks, for semantic classes like Filter-knob--cutoff.
 let RACK = { arp: 'Arpeggiator', osc1: 'Osc1', osc2: 'Osc2', filter: 'Filter', env: 'Envelope', inst: 'Shape', mono: 'Mono', out: 'Output' };
 
@@ -96,12 +100,16 @@ export default class App {
   state = {
     song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
-    view: { bar: 0, bars: 8, top: 76 }, v: {}, tips: [],
+    sectionId: 0, sectionName: '', exportAsk: '', progress: null,
+    view: { bar: 0, bars: 8, top: 76 }, score: localStorage.getItem(SCORE) !== 'off', v: {}, tips: [],
+    // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
+    harmony: false, chordSel: null, chordRoot: '0', chordKind: '', next: { at: 0, len: 'bar', style: 'plain', track: 0 },
   };
 
   sel = new Set(); // Selected note ids
   focus = null; // The pattern copy being worked on: { g, c }
   clipId = null;
+  picked = null; // The idea being tried out in the Chords panel: { root, kind }
   clipboard = null;
   pos = 0; // Playhead, in ticks
   media = new Map();
@@ -261,6 +269,7 @@ export default class App {
     this.refreshRoll(v, notes, chosen, all, color);
     this.refreshArrangement(v, all, color);
     this.refreshInspector(v, chosen, all, focused);
+    this.refreshHarmony(v);
     this.refreshRack(v);
     this.refreshSounds(v);
     this.loadSounds();
@@ -305,17 +314,21 @@ export default class App {
     });
 
     v.bars = Array.from({ length: state.view.bars }, (_, i) => {
-      let s = view0 + i * bar, sounding = [];
-      for (let t of song.tracks) {
-        if (t.type !== 'synth') continue;
-        for (let n of t.notes) {
-          let len = Math.min(n.s + n.d, s + bar) - Math.max(n.s, s);
-          if (len > 0) sounding.push({ p: n.p, w: len });
-        }
-      }
       let b = state.view.bar + i + 1;
-      return this.vm('bar' + i, { n: b, cls: bem('PianoRoll-bar', { b }), chordCls: bem('PianoRoll-chord', { b }), chord: M.detectChord(sounding, song.key) || ' ' });
+      return this.vm('bar' + i, { n: b, cls: bem('PianoRoll-bar', { b }) });
     });
+    this.chords = timeline(song);
+    let { harmony, chordSel, next } = state;
+    v.chords = this.chords.filter(c => seen(c.a, c.b - c.a)).map(c => {
+      let a = Math.max(c.a, view0), name = chordName(c, song.key), on = harmony && chordSel && c.a < chordSel.b && c.b > chordSel.a;
+      return this.vm('chord' + c.a, {
+        name, tip: c.pin ? `${name}, set by hand` : name,
+        cls: `${bem('PianoRoll-chord', { b: c.a % bar ? null : c.a / bar + 1, t: c.a })} left-[${x(a)}] w-[${w(Math.min(c.b, view0 + viewLen) - a)}] ${on ? 'bg-(--line) text-white' : ''} ${c.pin ? 'underline decoration-dotted decoration-(--yel) underline-offset-4' : ''}`,
+      });
+    });
+    v.chordSel = harmony && chordSel && seen(chordSel.a, chordSel.b - chordSel.a) ? `left-[${x(chordSel.a)}] w-[${w(chordSel.b - chordSel.a)}]` : '';
+    v.chordNext = harmony && seen(next.at, this.nextLen) ? `left-[${x(next.at)}] w-[${w(this.nextLen)}]` : '';
+    v.chordNextText = this.picked ? chordName(this.picked, song.key) : '?';
     v.keysRef = track?.type === 'drums' ? 'Drum kit' : 'G = ' + M.noteName(this.keysRef());
     v.beats = Array.from({ length: Math.min(128, (state.view.bars * bar) / (state.view.bars > 8 ? 8 : 4)) }, (_, i) =>
       this.vm('beat' + i, { cls: (i * (state.view.bars > 8 ? 8 : 4)) % bar === 0 ? 'border-white/20' : 'border-white/5' }));
@@ -351,6 +364,8 @@ export default class App {
       cls: `${bem('PianoRoll-copy', { p: named[c.g], t: c.s })} ${span(c.s, c.e - c.s)} top-[${3 + rowsFor[i] * 22}px] bg-[${color[c.g]}] ${this.focus?.g === c.g && this.focus.c === c.c ? 'outline-2 outline-white z-10' : ''}`,
     }));
 
+    this.refreshScore(v, color, named);
+
     v.band = v.chip = '';
     if (chosen.length) {
       let a = Math.min(...chosen.map(n => n.s)), b = Math.max(...chosen.map(n => n.s + n.d)), low = Math.min(...chosen.map(n => n.p));
@@ -363,6 +378,37 @@ export default class App {
     }
     let { on, a, b } = song.loop;
     v.loop = on && seen(a, b - a) ? `left-[${x(a)}] w-[${w(b - a)}]` : '';
+    let secs = [...(song.sections || [])].sort((p, q) => p.a - q.a), stop = view0 + viewLen;
+    v.rollSections = secs.map((s, i) => [s, i]).filter(([s]) => seen(s.a, s.b - s.a)).map(([s, i]) => {
+      let a = Math.max(s.a, view0), b = Math.min(s.b, stop), next = Math.min(stop, ...secs.slice(i + 1).map(n => n.a).filter(u => u > s.a));
+      return this.vm('rsec' + s.id, {
+      id: s.id, name: s.name,
+      cls: `${bem('PianoRoll-section', { s: s.name })} left-[${x(a)}] min-w-[calc(${w(b - a)}-2px)] max-w-[calc(${w(Math.max(b, next) - a)}-2px)] ${s.id === state.sectionId ? 'bg-(--yel) text-(--ink)' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
+      });
+    });
+  }
+
+  // The selected track's notes in view, as a musician would write them. Redrawn after every change, like the notes below.
+  refreshScore(v, color, named) {
+    let { state, song, track, view0, viewLen } = this;
+    v.score = state.score && !!track?.notes;
+    v.scoreBtn = state.score ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--ivory) hover:bg-(--line)';
+    // The score's height comes on top of what the note editor needs. Short windows give it the arrangement's room, then scroll.
+    let room = h => Object.assign(v, { rollCls: `min-h-[${320 + h}px]`, sectionCls: `min-h-[${365 + h}px]`, mainCls: h ? `min-h-[${475 + h}px]` : 'min-h-0' });
+    room(0);
+    if (!v.score) return;
+    let width = document.getElementById('tl')?.clientWidth || 900;
+    let heard = song.tracks.filter(t => t.type === 'synth').flatMap(t => t.notes.filter(n => n.s < view0 + viewLen + BEAT * 2 && n.s + n.d > view0).map(n => ({ ...n, track: t.id })));
+    let mine = new Map(heard.filter(n => n.track === track.id).map(n => [n.id, n]));
+    let score = compose(track, song.key);
+    for (let e of score.staves.flatMap(st => st.voices.flat())) for (let h of e.heads) h.n = mine.get(h.n.id) || h.n;
+    let { height, head, body } = engrave(score, {
+      key: song.key, beats: song.beats, bar: state.view.bar, bars: state.view.bars, width, gutter: 64, heard, chords: this.chords,
+      color: n => (this.sel.has(n.id) ? '#f5cf45' : ''),
+      cls: n => bem('PianoRoll-scoreNote', { p: named[n.m[0]?.g], t: n.s, n: n.p }),
+    });
+    room(height);
+    Object.assign(v, { scoreCls: `h-[${height + 1}px]`, scoreHead: head, scoreBody: body });
   }
 
   refreshArrangement(v, all, color) {
@@ -374,6 +420,15 @@ export default class App {
     v.window = `left-[${x(this.view0)}] w-[${x(this.viewLen)}]`;
     let { on, a, b } = song.loop;
     v.arrLoop = on ? `left-[${x(a)}] w-[${x(b - a)}]` : '';
+    let sections = [...(song.sections || [])].sort((p, q) => p.a - q.a), picked = sections.find(s => s.id === state.sectionId);
+    if (!picked) state.sectionId = 0;
+    v.section = !!picked;
+    // A label may stretch past its section, up to where the next one starts.
+    let room = (s, i, stop) => Math.max(s.b, Math.min(stop, ...sections.slice(i + 1).map(n => n.a).filter(u => u > s.a))) - s.a;
+    v.sections = sections.map((s, i) => this.vm('sec' + s.id, {
+      id: s.id, name: s.name,
+      cls: `${bem('Sections-item', { s: s.name })} left-[${x(s.a)}] min-w-[${x(s.b - s.a)}] max-w-[${x(room(s, i, this.arrLen))}] ${s.id === state.sectionId ? 'bg-(--yel) text-(--ink) z-10' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
+    }));
 
     v.tracks = song.tracks.map(t => {
       let sel = t.id === this.track?.id, svg = '', clips = [];
@@ -412,11 +467,12 @@ export default class App {
     v.clip = !!clip;
     v.track = track;
     v.editable = !v.movable && !!track;
+    v.countsForChords = !track?.offChords;
     if (chosen.length) {
       let first = Math.floor(Math.min(...chosen.map(n => n.s)) / bar) + 1, last = Math.ceil(Math.max(...chosen.map(n => n.s + n.d)) / bar);
-      let chord = track.type === 'synth' && M.detectChord(chosen.map(n => ({ p: n.p, w: n.d })), song.key);
+      let chord = track.type === 'synth' && outline(chosen.map(n => ({ p: n.p, w: n.d })), song.key);
       v.title = `${plural(chosen.length, 'note')} selected`;
-      v.sub = `${track.name}, ${first >= last ? `bar ${first}` : `bars ${first} to ${last}`}.${chord ? ` Outlines ${chord.replace(/^([A-G]#?)m$/, '$1 minor').replace(/^([A-G]#?)$/, '$1 major')}.` : ''}`;
+      v.sub = `${track.name}, ${first >= last ? `bar ${first}` : `bars ${first} to ${last}`}.${chord ? ` Outlines ${rootName(chord.root, song.key)}${chord.kind === '' || chord.kind === 'm' ? ' ' : ''}${KIND_NAMES[chord.kind]}.` : ''}`;
     } else if (clip) {
       v.title = clip.name;
       v.sub = `${track.name}, ${clip.secs.toFixed(1)} seconds.`;
@@ -452,6 +508,184 @@ export default class App {
       id: g.id, name: g.name, count: plural(all.filter(c => c.g === g.id).length, 'copy', 'copies'),
       color: `bg-[${g.color}]`, cls: `${bem('PatternList-item', { p: g.name })} ${g === v.pattern ? 'bg-(--key)' : 'hover:bg-(--key)'}`,
     }));
+  }
+
+  /* Chords: correcting what Sin hears, and finding the next one */
+
+  get nextLen() { return { half: 2 * BEAT, bar: this.bar, two: 2 * this.bar }[this.state.next.len] || this.bar; }
+  get chordTracks() { return this.song.tracks.filter(t => t.type === 'synth'); }
+
+  // The chord over a stretch: the one that covers most of it.
+  chordOver(a, b) {
+    let best = null, most = 0;
+    for (let c of this.chords) {
+      let len = Math.min(c.b, b) - Math.max(c.a, a);
+      if (len > most) [best, most] = [c, len];
+    }
+    return best;
+  }
+
+  // What comes before a place: the last chord, if it isn't too long ago to matter.
+  chordBefore(at) {
+    let c = this.chords.findLast(c => c.a < at);
+    return c && at - c.b < this.bar * 2 ? c : null;
+  }
+
+  // Which track a new chord goes on: the one picked, or the one that has been playing chords. Its bass line, if
+  // another track plays it, moves along.
+  chordParts(track = this.state.next.track) {
+    let list = this.chordTracks, at = this.state.next.at, low = t => t.notes.reduce((a, n) => a + n.p, 0) / t.notes.length;
+    let near = t => t.notes.filter(n => n.s < at && n.s + n.d > at - this.bar * 4);
+    // Chords are many pitches in a short time.
+    let rich = t => { let ns = near(t); return ns.length ? new Set(ns.map(n => n.p)).size * (ns.some(a => ns.some(b => a !== b && b.s < a.s + a.d - 1 && a.s < b.s + b.d - 1)) ? 2 : 1) : 0; };
+    let main = list.find(t => t.id === +track) || [...list].filter(t => !t.offChords).sort((a, b) => rich(b) - rich(a) || (b === this.track) - (a === this.track))[0] || list[0] || null;
+    let bass = main && list.find(t => t !== main && !t.offChords && near(t).length && low(t) < 50 && low(t) < (main.notes.length ? low(main) : 60) - 5);
+    return { main, bass: bass || null };
+  }
+
+  ideas() {
+    let { song, state } = this, { at } = state.next, prev = this.chordBefore(at), end = at + this.nextLen;
+    let melody = this.chordTracks.flatMap(t => t.notes.filter(n => n.s < end && n.s + n.d > at).map(n => ({ p: n.p, w: Math.min(n.s + n.d, end) - Math.max(n.s, at) })));
+    let rich = this.chords.filter(c => /7/.test(c.kind)).length >= Math.max(1, this.chords.length * 0.4);
+    return suggest({ key: song.key, prev, sevenths: rich, melody });
+  }
+
+  refreshHarmony(v) {
+    let { song, state } = this, { next, chordSel } = state;
+    v.harmony = state.harmony;
+    v.harmonyBtn = state.harmony ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--ivory) hover:bg-(--line)';
+    if (!state.harmony) return;
+    let { bar } = this, place = u => `bar ${Math.floor(u / bar) + 1}${u % bar ? `, beat ${Math.floor((u % bar) / BEAT) + 1}` : ''}`;
+    let now = chordSel && this.chordOver(chordSel.a, chordSel.b);
+    v.chordPicked = !!chordSel;
+    if (chordSel) {
+      v.chordTitle = now ? chordName(now, song.key) : 'No chord';
+      v.chordWhere = `${place(chordSel.a)}, ${plural((chordSel.b - chordSel.a) / BEAT, 'beat')}`;
+      v.chordWhere = v.chordWhere[0].toUpperCase() + v.chordWhere.slice(1);
+      v.chordPinned = (song.chords || []).some(c => c.a < chordSel.b && c.b > chordSel.a);
+      let part = now && { ...now, a: Math.max(now.a, chordSel.a), b: Math.min(now.b, chordSel.b) };
+      let out = part ? [...new Set(this.chordTracks.flatMap(t => outsiders(t.notes, part)).map(n => rootName(n.p % 12, song.key)))] : [];
+      v.chordNotes = !now ? 'Nothing plays here yet.' : `Made of ${toneNames(now, song.key).join(', ')}.${out.length ? ` Also heard, passing through: ${out.join(', ')}.` : ''}`;
+      state.chordRoot = String(now ? now.root : M.NAMES.indexOf(song.key.root));
+      state.chordKind = now ? now.kind : '';
+    }
+    let prev = this.chordBefore(next.at), { main, bass } = this.chordParts();
+    v.nextTitle = prev ? `After ${chordName(prev, song.key)}` : 'First chord';
+    v.nextWhere = `Goes at ${place(next.at)}.`;
+    v.nextTracks = this.chordTracks.map(t => this.vm('nt' + t.id, { id: t.id, name: t.name }));
+    v.nextPlays = !main ? 'Add a synth track to place chords on.' : next.style === 'style' && !this.figure(main) ? `${main.name} has nothing before this to take its style from, so the chord will be held.`
+      : main.notes.some(n => n.s >= next.at && n.s < next.at + this.nextLen) ? `${main.name} already has notes here. The chord is added to them.` : bass ? `${bass.name} plays the low note.` : '';
+    requestAnimationFrame(() => {
+      let el = document.getElementById('nextTrack');
+      if (el) el.selectedIndex = this.chordTracks.indexOf(main);
+    });
+    v.ideas = this.ideas().map(g => this.vm('idea.' + g.id, {
+      title: g.title, cls: bem('NextChord-group', { '': g.id }),
+      list: g.ideas.map((c, i) => this.vm(`idea.${g.id}.${i}`, {
+        root: c.root, kind: c.kind, name: c.name, roman: c.roman, why: c.why, tag: c.tag,
+        cls: `${bem('NextChord-idea', { '': c.name.replace('♯', 's').replace('♭', 'b') })} ${same(c, this.picked) ? 'bg-(--yel)' : 'bg-(--key) hover:bg-white'}`,
+      })),
+    }));
+    v.wheel = wheel({ key: song.key, prev, picked: this.picked });
+    v.pickedName = this.picked ? chordName(this.picked, song.key) : '';
+    v.addText = this.picked ? `Add ${v.pickedName} at ${place(next.at)}` : 'Pick a chord to hear it';
+    v.canAdd = !!this.picked && !!main;
+    v.addCls = v.canAdd ? 'bg-(--ink) text-white hover:bg-black cursor-pointer' : 'bg-[#b9bdb6] text-(--mute)';
+    v.hearing = !!this.tryTimer;
+  }
+
+  // The last thing a track played, as long as the new chord, to play it in the same style: { notes, over }.
+  figure(track) {
+    let { at } = this.state.next, len = this.nextLen;
+    for (let back = len; back <= len * 4 && at - back >= 0; back += len) {
+      let ns = track.notes.filter(n => n.s >= at - back && n.s < at - back + len);
+      if (ns.length > 1 || (ns.length && track === this.chordParts().bass)) return { notes: ns.map(n => ({ p: n.p, s: n.s, d: n.d, v: n.v })), shift: back };
+    }
+    return null;
+  }
+
+  // The notes that play a chord at the place picked: [{ track, notes: [{ p, s, d, v }] }].
+  chordNotesFor(c) {
+    let { song, state } = this, { at, style } = state.next, len = this.nextLen, { main, bass } = this.chordParts();
+    if (!main) return [];
+    let over = n => this.chords.find(x => x.a <= n.s && x.b > n.s) || null, fit = n => ({ ...n, d: Math.max(1, Math.min(n.d, at + len - n.s)) });
+    let prev = this.chordBefore(at), near = t => (prev && t ? t.notes.filter(n => n.s < prev.b && n.s + n.d > Math.max(prev.a, prev.b - this.bar) && tones(prev).includes(n.p % 12)) : []);
+    let ps = [...new Set(near(main).map(n => n.p))].sort((a, b) => a - b), lows = near(bass).map(n => n.p), split = !!bass;
+    if (!split && ps.length > 2) lows = ps.splice(0, 1);
+    else if (split) ps = ps.filter(p => p >= 50);
+    let low = lows.length ? Math.min(...lows) : undefined, held = voice(c, { bass: low, upper: ps.slice(-4) }), loud = ns => (ns.length ? Math.round(ns.reduce((a, n) => a + n.v, 0) / ns.length) : 72);
+    let hold = (track, pitches) => ({ track, notes: pitches.map(p => ({ p, s: at, d: len, v: loud(near(track)) })) });
+    return [[main, split ? held.upper : [held.bass, ...held.upper]], ...(split ? [[bass, [held.bass]]] : [])].map(([track, pitches]) => {
+      let f = style === 'style' && this.figure(track);
+      return f ? { track, notes: recast(f.notes, over, c, song.key).map(n => fit({ ...n, s: n.s + f.shift })) } : hold(track, pitches);
+    });
+  }
+
+  // Plays the bar before the new chord just as it's written, then the chord, with whatever is already there.
+  async tryChord(c) {
+    this.picked = c;
+    this.halt();
+    this.stopTrying();
+    this.refresh();
+    let parts = this.chordNotesFor(c);
+    if (!parts.length) return;
+    await this.soundsReady();
+    if (!same(this.picked, c)) return;
+    let e = this.audio(), { at } = this.state.next, end = at + this.nextLen, from = Math.max(0, at - this.bar), now = e.ctx.currentTime + 0.08, rate = this.rate;
+    this.events = null;
+    let around = this.playlist().filter(x => !x.clip && x.s >= from - 0.01 && x.s < end);
+    if (!around.some(x => x.s < at)) from = at;
+    for (let x of around) if (x.s >= from - 0.01) e.note(x.t, x.p, now + Math.max(0, x.s - from) / rate, x.v, Math.min(x.d, (x.s < at ? at : end) - x.s) / rate);
+    for (let { track, notes } of parts) {
+      let arp = track.arp?.on ? M.arpeggiate(notes.map((n, i) => ({ ...n, id: i })), track.arp) : notes;
+      for (let n of arp) e.note(track, n.p, now + (n.s - from) / rate, n.v, n.d / rate);
+    }
+    this.tryTimer = setTimeout(() => { this.tryTimer = null; this.refresh(); d.update(); }, ((end - from) / rate + 0.2) * 1000);
+    this.refresh();
+    d.update();
+  }
+
+  stopTrying() {
+    if (!this.tryTimer) return;
+    clearTimeout(this.tryTimer);
+    this.tryTimer = null;
+    this.engine?.stopAll();
+  }
+
+  // Writes the chord as a named pattern on each track, or as another copy of the pattern if it has been written before.
+  addChord(c) {
+    let { song, state } = this, { at } = state.next, len = this.nextLen, parts = this.chordNotesFor(c), name = chordName(c, song.key), ids = [];
+    for (let { track, notes } of parts) {
+      if (!notes.length) continue;
+      let first = Math.min(...notes.map(n => n.s)), print = (ns, s) => ns.map(n => [n.p, n.s - s, n.d, n.v].join()).sort().join(' ');
+      let twin = G.copies(song).find(x => x.track === track.id && !x.shape && song.patterns.find(g => g.id === x.g).name.startsWith(name + ' ') && x.notes.every(n => n.m.length === 1) && print(x.notes, x.s) === print(notes, first));
+      if (twin) {
+        let f = G.placeCopy(song, twin, track, first);
+        ids.push(...G.copies(song, f.g).find(x => x.c === f.c).notes.map(n => n.id));
+        continue;
+      }
+      let made = notes.map(n => G.add(song, track, n, null).id), f = G.pattern(song, new Set(made)), g = song.patterns.find(g => g.id === f.g);
+      g.name = G.uniqueName({ patterns: song.patterns.filter(x => x !== g) }, `${name} ${track.name}`);
+      ids.push(...made);
+    }
+    // If other notes make it sound like something else, it's still the chord that was chosen.
+    let heard = timeline(song).filter(x => x.a < at + len && x.b > at);
+    if (heard.length !== 1 || !same(heard[0], c)) pin(song, at, at + len, c);
+    return { ids, name };
+  }
+
+  // For another song.
+  forgetChords() {
+    this.state.chordSel = null;
+    this.state.next.track = 0;
+    this.nextAt(0);
+  }
+
+  // Moves on to the place after a chord.
+  nextAt(u) {
+    this.state.next.at = Math.max(0, Math.round(u / BEAT) * BEAT);
+    this.picked = null;
+    this.stopTrying();
   }
 
   // The arpeggiator settings shown in the rack: a pattern's, or the whole track's.
@@ -638,6 +872,7 @@ export default class App {
   }
 
   start() {
+    this.stopTrying();
     this.stopStepping();
     let engine = this.audio(), { loop } = this.song;
     if (loop.on && (this.pos >= loop.b || this.pos < loop.a)) this.pos = loop.a;
@@ -718,6 +953,12 @@ export default class App {
       this.start();
     }
     this.paint();
+    // With the Chords panel open, the next chord goes where the playhead is put.
+    if (this.state.harmony && !was && !this.state.recording) {
+      this.state.chordSel = null;
+      this.nextAt(this.pos);
+      this.refresh();
+    }
   }
 
   audition(track, p, v = 80) {
@@ -953,6 +1194,7 @@ export default class App {
     this.pos = 0;
     this.state.view.bar = 0;
     this.state.song = upgrade(song);
+    this.forgetChords();
     this.state.trackId = song.tracks[0]?.id;
     this.select([], null);
     this.frame();
@@ -961,13 +1203,19 @@ export default class App {
   }
 
   // The song as a WAV, MP3 or OGG file (see lib/encode.js): all of it, or just the tracks with the given ids.
-  async renderFile(only, format = 'wav') {
-    return encode(await this.render(only), format);
+  // range: { a, b } in ticks, to render only that stretch, trimmed to where its sound dies away.
+  // progress(x), if given, hears how far along it is, from 0 to 1.
+  async renderFile(only, format = 'wav', range = null, progress = () => {}) {
+    let squeezed = !!FORMATS[format]?.wasm, share = squeezed ? 0.8 : 1;
+    let buffer = await this.render(only, range, x => progress(x * share));
+    if (range) buffer = this.trim(buffer, (range.b - range.a) / this.rate);
+    return encode(buffer, format, x => progress(share + x * (1 - share)));
   }
 
-  async render(only) {
+  async render(only, range = null, progress = () => {}) {
     await this.soundsReady();
-    let len = this.end / this.rate + 2.5;
+    let a = range?.a ?? 0, b = range?.b ?? this.end;
+    let len = (b - a) / this.rate + 2.5;
     let ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), engine = new Engine(ctx);
     let solo = this.song.tracks.some(t => t.solo);
     engine.sync(this.song);
@@ -976,13 +1224,61 @@ export default class App {
       gain.cancelScheduledValues(0);
       gain.value = silent ? 0 : t.vol ** 2 * 1.4;
     }
+    if (a > 0) this.joinClips(engine, a, 0.05);
     // Notes are added a second at a time: having them all waiting from the start makes long songs very slow to render.
-    let step = r => this.schedule(engine, r * this.rate, (r + 1) * this.rate, 0.05 + r);
+    let step = r => this.schedule(engine, a + r * this.rate, Math.min(b, a + (r + 1) * this.rate), 0.05 + r);
     if (ctx.suspend) {
       step(0);
-      for (let r = 1; r < len; r++) ctx.suspend(r - 0.5).then(() => { step(r); return ctx.resume(); });
-    } else this.schedule(engine, 0, Infinity, 0.05);
-    return ctx.startRendering();
+      for (let r = 1; r < len; r++) ctx.suspend(r - 0.5).then(() => { step(r); progress(r / len); return ctx.resume(); });
+    } else this.schedule(engine, a, b, 0.05);
+    let out = await ctx.startRendering();
+    progress(1);
+    return out;
+  }
+
+  // Cuts a rendered stretch down to its sound: from where its notes start to where its last echo fades, but never shorter than secs.
+  trim(buffer, secs) {
+    let rate = buffer.sampleRate, from = Math.round(0.05 * rate), chans = [0, 1].map(i => buffer.getChannelData(i));
+    let end = Math.min(buffer.length, from + Math.round(secs * rate));
+    for (let i = buffer.length - 1; i > end; i--) {
+      if (Math.abs(chans[0][i]) > 1e-4 || Math.abs(chans[1][i]) > 1e-4) { end = Math.min(buffer.length, i + Math.round(0.01 * rate)); break; }
+    }
+    let out = new AudioBuffer({ length: end - from, numberOfChannels: 2, sampleRate: rate }), fade = Math.min(out.length, Math.round(0.005 * rate));
+    chans.forEach((c, i) => {
+      let part = c.slice(from, end);
+      for (let k = 0; k < fade; k++) part[part.length - 1 - k] *= k / fade;
+      out.copyToChannel(part, i);
+    });
+    return out;
+  }
+
+  // Shows a progress box while work runs. work(progress) calls progress(x, detail) with x from 0 to 1.
+  async withProgress(title, work) {
+    let shown = -1;
+    let progress = (x, detail) => {
+      let n = Math.round(clamp(x, 0, 1) * 100);
+      if (n === shown && detail === undefined) return;
+      shown = n;
+      this.state.progress = { title, n, detail: detail ?? this.state.progress?.detail ?? '', bar: `w-[${n}%]` };
+      d.update();
+    };
+    progress(0, '');
+    try { return await work(progress); } finally { this.state.progress = null; d.update(); }
+  }
+
+  // Each labeled section as its own audio file, all in one ZIP named after the labels in snake_case.
+  async sectionsZip(format = 'wav', only = null, list = this.song.sections, progress = () => {}) {
+    let files = [], used = new Set(), sorted = [...list].sort((x, y) => x.a - y.a);
+    for (let [i, s] of sorted.entries()) {
+      let base = snake(s.name) || 'section', name = base;
+      for (let k = 2; used.has(name); k++) name = `${base}_${k}`;
+      used.add(name);
+      progress(i / sorted.length, `${i + 1} of ${sorted.length}: ${s.name}`);
+      let blob = await this.renderFile(only, format, s, x => progress((i + x) / sorted.length));
+      files.push({ name: `${name}.${format}`, blob });
+    }
+    progress(1, 'Packing the ZIP');
+    return zip(files);
   }
 
   pick(accept) {
@@ -1176,6 +1472,15 @@ export default class App {
       addEventListener('pointerdown', this.onTouch, true);
       // Not passive, so scrolling the notes doesn't scroll the page.
       document.getElementById('notes')?.addEventListener('wheel', ev => { ev.preventDefault(); post('app.wheel', ev); }, { passive: false });
+      // The score is drawn to fit, so it follows the width of the timeline.
+      let tl = document.getElementById('tl'), width = tl?.clientWidth;
+      this.sizes = new ResizeObserver(() => {
+        if (tl.clientWidth === width || !tl.clientWidth) return;
+        width = tl.clientWidth;
+        this.refresh();
+        d.update();
+      });
+      if (tl) this.sizes.observe(tl);
       this.refresh();
       Bridge.start(this.harness ||= harness(this));
       if (this.song.tracks.some(t => t.clips?.length)) this.restoreMedia();
@@ -1187,6 +1492,7 @@ export default class App {
       removeEventListener('blur', this.onBlur);
       removeEventListener('pointerdown', this.onOutside);
       removeEventListener('pointerdown', this.onTouch, true);
+      this.sizes?.disconnect();
       this.halt();
       Bridge.stop();
     },
@@ -1233,6 +1539,7 @@ export default class App {
       this.state.view.bar = 0;
       this.select([], null);
       this.state.song = blank();
+      this.forgetChords();
       this.state.trackId = this.song.tracks[0].id;
       this.frame();
       this.commit();
@@ -1252,22 +1559,80 @@ export default class App {
       try { this.openSong(song); } catch (err) { this.say(`${file.name} isn't a Sin song.`); }
     },
 
-    // format: wav, mp3 or ogg
+    // format: wav, mp3 or ogg. A song with labeled sections asks first whether to export it whole or section by section.
     exportSong: async (format = 'wav') => {
       this.state.menu = '';
-      await this.soundsReady();
-      this.say(`Exporting as ${FORMATS[format].name}…`);
-      d.update();
+      if (this.song.sections?.length) this.state.exportAsk = format;
+      else await this.actions.exportAs(format, 'whole');
+    },
+
+    // which: whole or sections.
+    exportAs: async (format, which) => {
+      this.state.exportAsk = '';
+      let { name } = FORMATS[format], sections = which === 'sections';
       try {
-        this.download(await this.renderFile(null, format), `${this.song.name || 'Song'}.${format}`);
+        await this.withProgress(sections ? `Exporting sections as ${name}` : `Exporting as ${name}`, async progress => {
+          if (sections) this.download(await this.sectionsZip(format, null, this.song.sections, progress), `${this.song.name || 'Song'} sections.zip`);
+          else this.download(await this.renderFile(null, format, null, progress), `${this.song.name || 'Song'}.${format}`);
+        });
         this.say('Exported. Check your downloads.');
       } catch (err) {
         console.error(err);
-        this.say(`Couldn't export as ${FORMATS[format].name}. ${err.message}.`);
+        this.say(`Couldn't export as ${name}. ${err.message}.`);
       }
     },
 
+    cancelExport: () => { this.state.exportAsk = ''; },
+
     exportWav: () => this.actions.exportSong('wav'),
+
+    /* Sections */
+
+    // Labels the loop, or the playhead's bar if there's no loop, as a new section.
+    addSection: () => {
+      let { on, a, b } = this.song.loop;
+      if (!on || b <= a) [a, b] = [Math.floor(this.pos / this.bar) * this.bar, Math.floor(this.pos / this.bar) * this.bar + this.bar];
+      let names = new Set(this.song.sections.map(x => x.name)), n = this.song.sections.length + 1;
+      while (names.has(`Section ${n}`)) n++;
+      let s = { id: this.song.next++, name: `Section ${n}`, a, b };
+      this.song.sections.push(s);
+      this.commit();
+      this.actions.pickSection(s.id);
+      requestAnimationFrame(() => document.querySelector('.Sections-name')?.select());
+    },
+
+    // 0 picks none.
+    pickSection: id => {
+      let s = this.song.sections.find(x => x.id === id);
+      this.state.sectionId = s?.id || 0;
+      this.state.sectionName = s?.name || '';
+      if (s) {
+        this.seek(s.a);
+        this.reveal(s.a);
+      }
+      this.refresh();
+    },
+
+    renameSection: () => {
+      let s = this.song.sections.find(x => x.id === this.state.sectionId), name = this.state.sectionName.trim();
+      if (!s) return;
+      if (name) s.name = name;
+      this.state.sectionName = s.name;
+      this.commit();
+    },
+
+    loopSection: () => {
+      let s = this.song.sections.find(x => x.id === this.state.sectionId);
+      if (!s) return;
+      Object.assign(this.song.loop, { on: true, a: s.a, b: s.b });
+      this.commit();
+    },
+
+    removeSection: () => {
+      this.song.sections = this.song.sections.filter(x => x.id !== this.state.sectionId);
+      this.state.sectionId = 0;
+      this.commit();
+    },
 
     /* Tracks */
 
@@ -1469,6 +1834,109 @@ export default class App {
     zoom: f => {
       let { view } = this.state;
       view.bars = clamp(view.bars * f, 2, 16);
+      this.refresh();
+    },
+
+    /* Chords */
+
+    toggleHarmony: on => {
+      let { state } = this;
+      state.harmony = on ?? !state.harmony;
+      state.chordSel = null;
+      this.nextAt(this.pos);
+      this.refresh();
+      let aside = document.getElementById('insp');
+      if (state.harmony && aside) aside.scrollTop = 0;
+    },
+
+    // Click a chord to pick it, or drag along the row to pick some beats.
+    chordDown: ev => {
+      if (ev.button) return;
+      let box = document.getElementById('chords').getBoundingClientRect(), { state } = this;
+      let beat = e => clamp(Math.floor((this.view0 + ((e.clientX - box.left) / box.width) * this.viewLen) / BEAT), this.view0 / BEAT, (this.view0 + this.viewLen) / BEAT - 1) * BEAT;
+      let u0 = beat(ev), moved = false;
+      let pick = (a, b) => {
+        state.harmony = true;
+        state.chordSel = { a, b };
+        // A last chord that rings out mid-bar is followed on the next bar.
+        this.nextAt(this.chords.some(c => c.b > b) ? b : Math.ceil(b / this.bar) * this.bar);
+        this.refresh();
+        d.update();
+      };
+      let c = this.chords.find(c => c.a <= u0 && c.b > u0);
+      pick(...(c ? [c.a, c.b] : [Math.floor(u0 / this.bar) * this.bar, (Math.floor(u0 / this.bar) + 1) * this.bar]));
+      let move = e => {
+        let u = beat(e);
+        if (u === u0 && !moved) return;
+        moved = true;
+        pick(Math.min(u0, u), Math.max(u0, u) + BEAT);
+      };
+      let up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+    },
+
+    // The bound fields store their values first.
+    setChord: async () => {
+      await new Promise(r => setTimeout(r));
+      let { chordSel, chordRoot, chordKind } = this.state;
+      if (!chordSel) return;
+      pin(this.song, chordSel.a, chordSel.b, { root: +chordRoot, kind: chordKind });
+      this.commit();
+    },
+    autoChord: () => {
+      let { chordSel } = this.state;
+      if (chordSel) pin(this.song, chordSel.a, chordSel.b, null);
+      this.commit();
+    },
+    toggleOffChords: () => {
+      if (this.track.offChords) delete this.track.offChords;
+      else this.track.offChords = true;
+      this.commit();
+    },
+
+    nextChanged: async () => { await new Promise(r => setTimeout(r)); this.stopTrying(); this.refresh(); },
+    nextTrack: ev => { this.state.next.track = this.chordTracks[ev.target.selectedIndex]?.id || 0; this.refresh(); },
+    nextStyle: style => {
+      this.state.next.style = style;
+      if (this.picked) return this.tryChord(this.picked);
+      this.refresh();
+    },
+    tryChord: (root, kind) => this.tryChord({ root, kind }),
+    tryWheel: ev => {
+      let [root, kind] = ev.target.closest?.('[data-chord]')?.dataset.chord.split(',') || [];
+      if (root) return this.tryChord({ root: +root, kind });
+    },
+    addChord: () => {
+      if (!this.picked || !this.chordParts().main) return;
+      this.stopTrying();
+      let { at } = this.state.next, len = this.nextLen, { ids, name } = this.addChord(this.picked);
+      this.state.chordSel = { a: at, b: at + len };
+      this.nextAt(at + len);
+      this.commit();
+      if (!this.state.playing) this.pos = at + len;
+      this.reveal(at + len);
+      this.refresh();
+      this.say(`Added ${name}. Undo takes it back.`);
+      return ids;
+    },
+
+    toggleScore: on => {
+      this.state.score = on ?? !this.state.score;
+      try { localStorage.setItem(SCORE, this.state.score ? 'on' : 'off'); } catch (err) { console.warn('Not saved', err); }
+      this.refresh();
+    },
+
+    // Click a written note to select it, with Shift to add to the selection or take away from it.
+    scoreDown: ev => {
+      let id = +ev.target.closest?.('[data-note]')?.dataset.note, add = ev.shiftKey;
+      if (ev.button) return;
+      let ids = add ? new Set(this.sel) : new Set();
+      if (id) ids[add && ids.has(id) ? 'delete' : 'add'](id);
+      else if (add) return;
+      this.select([...ids]);
+      let n = this.track?.notes.find(n => n.id === id);
+      if (n && !(n.p <= this.state.view.top && n.p > this.state.view.top - ROWS)) this.state.view.top = clamp(n.p + ROWS / 2, ROWS + 11, 119);
       this.refresh();
     },
 

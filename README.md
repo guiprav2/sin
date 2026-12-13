@@ -67,6 +67,9 @@ A look around with the finished song playing, then a blank song: a heartbeat dra
 | **Cut, copy, paste and duplicate** | Reuse a phrase as independent notes, for when you don't want a link. |
 | **Velocity lane** | Shape loudness note by note. It's the difference between programmed and played. |
 | **Snap** | Quarter, eighth or sixteenth notes for tight rhythm, or off for loose timing. |
+| **Live score** | See the selected track as sheet music, right above its notes and redrawn as you edit: clefs, key signature, beams, ties, voices and drum notation are worked out for you. Click a written note to select it, and press **Score** to hide it. Rhythms are tidied to what a musician would write, and it's easiest to read at 8 bars or fewer. |
+| **Chord names** | Read the harmony above the notes, with changes inside a bar and passing notes left out. Click a chord to see its notes or correct it, or drag along the row to name some beats yourself. Turn off **Listen to it for chords** on a track whose melody confuses things. |
+| **Next chord** | Press **Chords** and hear what could come next, grouped by feel: come home, move away, build tension, surprise me. Each is played after the bar before it, with a line on why it works, and the circle of fifths shows how far from home it is. **Plain** holds the chord; **In style** plays it the way the track has been playing. **Add** writes it as a pattern. |
 | **Zoom and scroll** | Go from two bars of detail to sixteen bars of context. |
 | **Undo and redo** | Up to 200 steps, agent edits included. Try the bold thing. |
 
@@ -172,6 +175,8 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 | **Autosave** | Close the tab, come back, carry on. |
 | **Song files** | Small JSON files, easy to back up, version and send. |
 | **WAV, MP3 and OGG export** | WAV for full quality, to take into another program. MP3 (192 kbit/s) or OGG Vorbis to share, or to drop straight into a game or website. |
+| **Sections** | Label stretches of the song ("Chorus", "Level up") in the row under the arrangement's bar numbers: **Add section** labels the loop, or the playhead's bar. Click a label to jump there, rename it, loop it or delete it. Labels also show above the note editor. |
+| **Export by section** | When a song has sections, export asks whether you want the whole song or a ZIP with one file per section, named after its label in snake_case (`level_up.ogg`). Each file starts on its section's first note and runs until its echoes fade. Handy for game sound effects. |
 | **Local by default** | No account, and Sin doesn't upload your songs or recordings. |
 
 ## The harness bridge: jamming with an agent
@@ -267,7 +272,9 @@ JSON
 | Family | Covers |
 |---|---|
 | `state` `ui` `view` | Overview, on-screen messages and tooltips, scrolling, zoom, tools and snap |
-| `song` `history` | Name, tempo, meter, key, new, open, export, undo and redo |
+| `song` `history` | Name, tempo, meter, key, new, open, export (whole or by section), undo and redo |
+| `chord` | The chords Sin hears, corrections, and ideas for the next one: list, set, suggest, try, add |
+| `section` | Labeled stretches of the song: list, add, rename, move, remove |
 | `transport` `keys` | Play, pause, stop, seek, loop, record, and playing keys live |
 | `track` `sound` `arp` | Tracks, mixer, instruments, synth knobs and arpeggios |
 | `notes` `pattern` | Writing, every note edit, linked patterns and their variations |
@@ -301,6 +308,9 @@ Every part of the page has a semantic class, `Block-element--modifiers`. Names i
 | `TracksList-clip--trvocal-ctake_wav-t64` | A clip |
 | `PianoRoll-note--priff-t64-n60` | A note: pattern Riff (left out for notes outside patterns), tick 64, pitch 60 |
 | `PianoRoll-spot--trlead-t64-n60` | Where a note would go, to show where you're about to draw |
+| `PianoRoll-scoreNote--priff-t64-n60`, `PianoRoll-score` | The same note in the written score, and the whole score |
+| `PianoRoll-chord--b5-t128`, `PianoRoll-chord--t144` | A chord above the notes, by the tick it starts at (and its bar, if it starts one) |
+| `NextChord-idea--gm7`, `NextChord-add`, `NextChord-circle`, `Chord-root` | Parts of the Chords panel |
 | `PianoRoll-key--n60`, `PianoRoll-bar--b5`, `PianoRoll-copy--priff-t64` | A piano key, a bar number, a pattern bar above the notes |
 | `Pattern-reverse`, `Pattern-cropStart--crop`, `PatternList-item--priff` | Pattern controls, which show while a copy is selected |
 | `Filter-knob--cutoff`, `Osc1-wave--saw`, `Arpeggiator-mode--up` | Rack controls, which show for the selected track's kind |
@@ -317,6 +327,11 @@ curl localhost:8786/rpc -d '{"op":"song.set","args":{"tempo":122}}'
 curl -o song.wav 'localhost:8786/file?op=song.export'
 curl -o song.ogg 'localhost:8786/file?op=song.export&format=ogg'
 curl -o rhythm.mp3 'localhost:8786/file?op=song.export&format=mp3&tracks=Bass,Drums'
+
+# Label sections, then export each one as its own file, all in a ZIP
+node bin/sin.mjs section.add '{"name":"Level up","from":"14.1","to":"14.3"}'
+curl -o sfx.zip 'localhost:8786/file?op=song.exportSections&format=ogg'
+curl -o two.zip 'localhost:8786/file?op=song.exportSections&sections=Level%20up,Heal'
 
 # Import a recording
 curl --data-binary @take.wav -H 'content-type: audio/wav' 'localhost:8786/file?op=media.import&track=Vocal&at=5.1&name=take.wav'
@@ -388,8 +403,12 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `pages/ref.html` | The original static design, for reference |
 | `controllers/App.js` | Editing, playback, recording and everything on screen |
 | `lib/encode.js` | WAV, MP3 and OGG export (MP3 and OGG through `lib/vendor/wasm-media-encoders`, WebAssembly builds of LAME and libvorbis) |
+| `lib/zip.js` | The ZIP writer for exporting sections |
 | `lib/patterns.js` | Linked patterns and variations |
 | `lib/music.js` | Scales, chords and arpeggios |
+| `lib/harmony.js` | Hearing chords in a song, and naming them |
+| `lib/nextchord.js` | Ideas for the next chord, voice leading, and the circle of fifths |
+| `lib/score.js` | The written score: spelling, rhythm, voices and drawing (symbols from `lib/vendor/bravura`) |
 | `lib/engine.js` | Synth, drums, mixer and effects |
 | `lib/soundfont.js` | SF2 and SF3 loading and playback |
 | `lib/song.js` | Song format and the demo song |
@@ -402,5 +421,6 @@ Changing Sin's own code with an agent? Have it read [AGENTS.md](AGENTS.md) first
 
 ## Credits
 
+- **[Bravura](https://github.com/steinbergmedia/bravura)** by Steinberg, for the music symbols in the score ([license](lib/vendor/bravura/LICENSE))
 - **[GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)** by S. Christian Collins ([license](soundfonts/generaluser-LICENSE.txt))
 - **[MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/)**, adapted by S. Christian Collins from Michael Cowgill's mono version of FluidR3 by Frank Wen ([license](soundfonts/musescore-LICENSE.md))

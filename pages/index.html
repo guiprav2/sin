@@ -287,7 +287,11 @@
             </div>
           </div>
         </header>
-        <main id="work" class="flex-1 min-h-0 flex flex-col md:flex-row gap-2 px-2">
+        <main
+          id="work"
+          class="flex-1 flex flex-col md:flex-row gap-2 px-2"
+          wf-class="{{state.app.v.mainCls}}"
+        >
           <div id="center" class="flex-1 min-w-0 min-h-0 flex flex-col gap-2">
             <section
               id="arr"
@@ -358,78 +362,137 @@
                   </div>
                 </div>
               </div>
-              <div class="flex-1 min-h-0 overflow-y-auto Arrangement-tracks">
               <div
-                wf-map="t of state.app.v.tracks"
-                class="flex h-9 border-t border-(--line)"
-                wf-class="{{t.cls}}"
+                class="shrink-0 flex h-6 text-xs border-t border-(--line) Sections"
               >
-                <div class="w-40 shrink-0 flex items-center pl-3 pr-1.5">
+                <div
+                  class="w-40 shrink-0 flex items-center gap-0.5 pl-1.5 pr-1.5"
+                >
                   <button
-                    class="flex-1 min-w-0 h-full flex items-center gap-2 text-left cursor-pointer"
-                    wf-class="{{t.nameCls}}"
-                    wf-onclick="post('app.selectTrack',t.id)"
+                    wf-if="!state.app.v.section"
+                    wf-onclick="post('app.addSection')"
+                    title="Label the loop, or the playhead's bar, as a section"
+                    class="flex-1 h-full text-left px-1.5 text-(--dim) hover:text-white cursor-pointer Sections-add"
                     value=""
                   >
-                    <i
-                      class="nf w-4"
-                      wf-class="{{t.icon}}"
-                      aria-hidden="true"
-                    ></i
-                    ><span class="flex-1 truncate">{{t.name}}</span></button
+                    <i class="nf nf-fa-tag" aria-hidden="true"></i> Add section
+                  </button>
+                  <input
+                    wf-if="state.app.v.section"
+                    aria-label="Section name"
+                    wf-value="state.app.sectionName"
+                    wf-onkeydown="event.key === 'Enter' &amp;&amp; event.target.blur()"
+                    wf-onblur="post('app.renameSection')"
+                    class="flex-1 min-w-0 h-5 px-1.5 rounded-sm bg-(--scr2) text-white outline-none focus-visible:outline-1 focus-visible:outline-(--yel) Sections-name"
+                    value=""
+                  /><button
+                    wf-if="state.app.v.section"
+                    title="Loop this section"
+                    aria-label="Loop this section"
+                    wf-onclick="post('app.loopSection')"
+                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer Sections-loop"
+                    value=""
+                  >
+                    <i class="nf nf-fa-repeat" aria-hidden="true"></i></button
                   ><button
-                    title="Mute"
-                    aria-label="Mute"
-                    class="size-6 rounded-sm text-xs font-semibold cursor-pointer"
-                    wf-class="{{t.mute}}"
-                    wf-onclick="post('app.toggleMute',t.id)"
+                    wf-if="state.app.v.section"
+                    title="Delete this section"
+                    aria-label="Delete this section"
+                    wf-onclick="post('app.removeSection')"
+                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer Sections-remove"
                     value=""
                   >
-                    M</button
-                  ><button
-                    title="Solo"
-                    aria-label="Solo"
-                    class="size-6 ml-1 rounded-sm text-xs font-semibold cursor-pointer"
-                    wf-class="{{t.solo}}"
-                    wf-onclick="post('app.toggleSolo',t.id)"
-                    value=""
-                  >
-                    S
+                    <i class="nf nf-fa-trash" aria-hidden="true"></i>
                   </button>
                 </div>
                 <div
-                  class="lane relative flex-1 min-w-0 touch-none overflow-hidden"
-                  wf-class="{{t.laneCls}}"
-                  wf-onpointerdown="post('app.laneDown',event,t.id)"
-                  wf-ondragover="event.preventDefault()"
-                  wf-ondrop="post('app.drop',event,t.id)"
+                  class="relative flex-1 min-w-0 overflow-hidden Sections-lane"
+                  wf-onclick="event.target === event.currentTarget &amp;&amp; post('app.pickSection', 0)"
                 >
-                  <div
-                    class="absolute inset-0 pointer-events-none"
-                    wf-innerhtml="t.svg"
-                  ></div>
                   <button
-                    wf-if="t.empty"
-                    class="absolute inset-1 px-2 rounded-sm border border-dashed border-(--line) text-left text-xs font-normal text-(--dim) hover:text-white hover:border-(--dim) cursor-pointer"
-                    wf-class="{{t.emptyCls}}"
-                    wf-onclick="post('app.importMedia',t.id)"
+                    wf-map="s of state.app.v.sections"
+                    wf-title="s.name"
+                    wf-onclick="post('app.pickSection', s.id)"
+                    class="absolute inset-y-0.5 px-1 w-max rounded-sm border-r border-(--scr) text-left text-[11px] leading-5 truncate cursor-pointer"
+                    wf-class="{{s.cls}}"
                     value=""
                   >
-                    Choose a file, or drop one here
+                    {{s.name}}
                   </button>
-                  <div
-                    wf-map="c of t.clips"
-                    class="absolute inset-y-1 rounded-sm overflow-hidden bg-[#3d4340] cursor-move"
-                    wf-class="{{c.cls}}"
-                  >
-                    <div class="absolute inset-0" wf-innerhtml="c.html"></div>
-                    <span
-                      class="absolute left-1.5 top-0 max-w-full truncate text-[11px] font-normal bg-[#3d4340] px-1 rounded-sm"
-                      >{{c.name}}</span
-                    >
-                  </div>
                 </div>
               </div>
+              <div class="flex-1 min-h-0 overflow-y-auto Arrangement-tracks">
+                <div
+                  wf-map="t of state.app.v.tracks"
+                  class="flex h-9 border-t border-(--line)"
+                  wf-class="{{t.cls}}"
+                >
+                  <div class="w-40 shrink-0 flex items-center pl-3 pr-1.5">
+                    <button
+                      class="flex-1 min-w-0 h-full flex items-center gap-2 text-left cursor-pointer"
+                      wf-class="{{t.nameCls}}"
+                      wf-onclick="post('app.selectTrack',t.id)"
+                      value=""
+                    >
+                      <i
+                        class="nf w-4"
+                        wf-class="{{t.icon}}"
+                        aria-hidden="true"
+                      ></i
+                      ><span class="flex-1 truncate">{{t.name}}</span></button
+                    ><button
+                      title="Mute"
+                      aria-label="Mute"
+                      class="size-6 rounded-sm text-xs font-semibold cursor-pointer"
+                      wf-class="{{t.mute}}"
+                      wf-onclick="post('app.toggleMute',t.id)"
+                      value=""
+                    >
+                      M</button
+                    ><button
+                      title="Solo"
+                      aria-label="Solo"
+                      class="size-6 ml-1 rounded-sm text-xs font-semibold cursor-pointer"
+                      wf-class="{{t.solo}}"
+                      wf-onclick="post('app.toggleSolo',t.id)"
+                      value=""
+                    >
+                      S
+                    </button>
+                  </div>
+                  <div
+                    class="lane relative flex-1 min-w-0 touch-none overflow-hidden"
+                    wf-class="{{t.laneCls}}"
+                    wf-onpointerdown="post('app.laneDown',event,t.id)"
+                    wf-ondragover="event.preventDefault()"
+                    wf-ondrop="post('app.drop',event,t.id)"
+                  >
+                    <div
+                      class="absolute inset-0 pointer-events-none"
+                      wf-innerhtml="t.svg"
+                    ></div>
+                    <button
+                      wf-if="t.empty"
+                      class="absolute inset-1 px-2 rounded-sm border border-dashed border-(--line) text-left text-xs font-normal text-(--dim) hover:text-white hover:border-(--dim) cursor-pointer"
+                      wf-class="{{t.emptyCls}}"
+                      wf-onclick="post('app.importMedia',t.id)"
+                      value=""
+                    >
+                      Choose a file, or drop one here
+                    </button>
+                    <div
+                      wf-map="c of t.clips"
+                      class="absolute inset-y-1 rounded-sm overflow-hidden bg-[#3d4340] cursor-move"
+                      wf-class="{{c.cls}}"
+                    >
+                      <div class="absolute inset-0" wf-innerhtml="c.html"></div>
+                      <span
+                        class="absolute left-1.5 top-0 max-w-full truncate text-[11px] font-normal bg-[#3d4340] px-1 rounded-sm"
+                        >{{c.name}}</span
+                      >
+                    </div>
+                  </div>
+                </div>
               </div>
               <div
                 class="absolute inset-y-0 left-40 right-0 pointer-events-none overflow-hidden"
@@ -447,7 +510,8 @@
             <section
               id="roll"
               aria-label="Note editor"
-              class="flex-1 min-h-[365px] flex flex-col rounded-md overflow-hidden bg-(--scr) text-(--ivory) select-none PianoRoll"
+              class="flex-1 flex flex-col rounded-md overflow-hidden bg-(--scr) text-(--ivory) select-none PianoRoll"
+              wf-class="{{state.app.v.sectionCls}}"
             >
               <div
                 id="tools"
@@ -546,6 +610,26 @@
                   ><span>Pattern</span>
                 </button>
                 <div class="ml-auto flex flex-wrap items-center gap-x-3 pr-1.5">
+                  <button
+                    title="See the chords, correct them, and hear what could come next"
+                    wf-onclick="post('app.toggleHarmony')"
+                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-chords"
+                    wf-class="{{state.app.v.harmonyBtn}}"
+                    value=""
+                  >
+                    <i class="nf nf-fa-lightbulb_o" aria-hidden="true"></i
+                    ><span>Chords</span>
+                  </button>
+                  <button
+                    title="Show the notes as a written score"
+                    wf-onclick="post('app.toggleScore')"
+                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-score"
+                    wf-class="{{state.app.v.scoreBtn}}"
+                    value=""
+                  >
+                    <i class="nf nf-fa-music" aria-hidden="true"></i
+                    ><span>Score</span>
+                  </button>
                   <label
                     class="flex items-center gap-1.5 cursor-pointer whitespace-nowrap NoteTools-scaleOnly"
                     title="Keep drawn and dragged notes in the key"
@@ -616,7 +700,8 @@
               </div>
               <div
                 id="rollbody"
-                class="flex-1 flex overflow-x-auto min-h-[320px]"
+                class="flex-1 flex overflow-x-auto"
+                wf-class="{{state.app.v.rollCls}}"
               >
                 <div
                   id="gutter"
@@ -626,10 +711,22 @@
                     Bar
                   </div>
                   <div
+                    wf-if="state.app.v.rollSections?.length"
+                    class="shrink-0 flex items-center justify-end pr-2 h-5 border-t border-(--line)"
+                  >
+                    Section
+                  </div>
+                  <div
                     class="shrink-0 flex items-center justify-end pr-2 h-7 border-t border-(--line)"
                   >
                     Chord
                   </div>
+                  <div
+                    wf-if="state.app.v.score"
+                    class="shrink-0 overflow-hidden border-t border-(--line) text-(--ivory)"
+                    wf-class="{{state.app.v.scoreCls}}"
+                    wf-innerhtml="state.app.v.scoreHead"
+                  ></div>
                   <div
                     class="shrink-0 flex items-center justify-end pr-2 border-t border-(--line)"
                     wf-class="{{state.app.v.laneCls}}"
@@ -685,16 +782,59 @@
                     </div>
                   </div>
                   <div
-                    class="shrink-0 h-7 border-t border-(--line) flex PianoRoll-chords"
+                    wf-if="state.app.v.rollSections?.length"
+                    class="relative shrink-0 h-5 border-t border-(--line) PianoRoll-sections"
+                  >
+                    <button
+                      wf-map="s of state.app.v.rollSections"
+                      wf-title="s.name"
+                      wf-onclick="post('app.pickSection', s.id)"
+                      class="absolute inset-y-0.5 ml-px px-1.5 w-max rounded-sm text-left text-xs leading-4 font-semibold truncate cursor-pointer"
+                      wf-class="{{s.cls}}"
+                      value=""
+                    >
+                      {{s.name}}
+                    </button>
+                  </div>
+                  <div
+                    id="chords"
+                    title="Click a chord to see it, correct it and find the next one. Drag to pick some beats."
+                    class="relative shrink-0 h-7 border-t border-(--line) flex cursor-pointer touch-none PianoRoll-chords"
+                    wf-onpointerdown="post('app.chordDown',event)"
                   >
                     <div
                       wf-map="b of state.app.v.bars"
-                      class="flex-1 min-w-0 border-l border-(--line) pl-1 leading-7 font-semibold truncate"
-                      wf-class="{{b.chordCls}}"
+                      class="flex-1 min-w-0 border-l border-(--line)"
+                    ></div>
+                    <div
+                      wf-map="c of state.app.v.chords"
+                      wf-title="c.tip"
+                      class="absolute inset-y-0 pl-1 leading-7 font-semibold truncate border-l border-(--line)"
+                      wf-class="{{c.cls}}"
                     >
-                      {{b.chord}}
+                      {{c.name}}
+                    </div>
+                    <div
+                      wf-if="state.app.v.chordSel"
+                      class="absolute inset-y-0.5 rounded-sm outline-2 outline-white pointer-events-none PianoRoll-chordPicked"
+                      wf-class="{{state.app.v.chordSel}}"
+                    ></div>
+                    <div
+                      wf-if="state.app.v.chordNext"
+                      class="absolute inset-y-0.5 rounded-sm border border-dashed border-(--yel) bg-(--scr) text-(--yel) text-center leading-5 font-semibold truncate pointer-events-none PianoRoll-chordNext"
+                      wf-class="{{state.app.v.chordNext}}"
+                    >
+                      {{state.app.v.chordNextText}}
                     </div>
                   </div>
+                  <div
+                    wf-if="state.app.v.score"
+                    class="shrink-0 overflow-hidden border-t border-(--line) PianoRoll-score"
+                    wf-class="{{state.app.v.scoreCls}}"
+                    aria-label="Written score"
+                    wf-innerhtml="state.app.v.scoreBody"
+                    wf-onpointerdown="post('app.scoreDown',event)"
+                  ></div>
                   <div
                     class="shrink-0 relative border-t border-(--line) PianoRoll-patterns"
                     wf-class="{{state.app.v.laneCls}}"
@@ -802,6 +942,163 @@
                 class="relative aspect-video rounded-md overflow-hidden bg-(--scr)"
               ></div>
             </div>
+            <section
+              wf-if="state.app.v.harmony"
+              aria-label="Chords"
+              class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-3 NextChord"
+            >
+              <div wf-if="state.app.v.chordPicked" class="flex flex-col gap-2 pb-3 border-b border-[#a9ada6] Chord">
+                <div>
+                  <h2 class="text-lg font-semibold leading-tight max-w-full truncate Chord-name">
+                    {{state.app.v.chordTitle}}
+                  </h2>
+                  <p class="text-(--mute) max-w-full truncate Chord-where">
+                    {{state.app.v.chordWhere}}
+                  </p>
+                  <p class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 Chord-notes">
+                    {{state.app.v.chordNotes}}
+                  </p>
+                </div>
+                <div class="flex gap-1.5">
+                  <select
+                    aria-label="Root of this chord"
+                    wf-value="state.app.chordRoot"
+                    wf-onchange="post('app.setChord')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-root"
+                  ><option value="0" selected="">C</option><option value="1">C♯ / D♭</option><option value="2">D</option><option value="3">D♯ / E♭</option><option value="4">E</option><option value="5">F</option><option value="6">F♯ / G♭</option><option value="7">G</option><option value="8">G♯ / A♭</option><option value="9">A</option><option value="10">A♯ / B♭</option><option value="11">B</option></select
+                  ><select
+                    aria-label="Kind of this chord"
+                    wf-value="state.app.chordKind"
+                    wf-onchange="post('app.setChord')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-kind"
+                  ><option value="" selected="">major</option><option value="m">minor</option><option value="7">7</option><option value="m7">minor 7</option><option value="maj7">major 7</option><option value="6">6</option><option value="m6">minor 6</option><option value="sus4">sus4</option><option value="sus2">sus2</option><option value="dim">diminished</option><option value="m7b5">minor 7♭5</option><option value="dim7">diminished 7</option><option value="aug">augmented</option></select>
+                </div>
+                <button
+                  wf-if="state.app.v.chordPinned"
+                  wf-onclick="post('app.autoChord')"
+                  class="self-start underline cursor-pointer hover:text-(--ink) text-(--mute) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Chord-auto"
+                  value=""
+                >
+                  Go back to what Sin hears
+                </button>
+              </div>
+              <div class="flex items-start gap-2">
+                <div class="flex-1 min-w-0">
+                  <h2 class="text-lg font-semibold leading-tight max-w-full truncate NextChord-title">
+                    {{state.app.v.nextTitle}}
+                  </h2>
+                  <p class="text-(--mute) max-w-full truncate NextChord-where">
+                    {{state.app.v.nextWhere}}
+                  </p>
+                </div>
+                <button
+                  aria-label="Close Chords"
+                  title="Close"
+                  wf-onclick="post('app.toggleHarmony',false)"
+                  class="size-8 -mr-1 rounded shrink-0 hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-close"
+                  value=""
+                >
+                  <i class="nf nf-fa-times" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <div class="flex rounded bg-(--key) p-0.5 NextChord-style">
+                  <button
+                    title="Hear a simple held chord"
+                    wf-onclick="post('app.nextStyle','plain')"
+                    class="flex-1 h-7 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-style--plain"
+                    wf-class="{{state.app.next.style==='plain'?'bg-(--ink) text-white':'hover:bg-white'}}"
+                    value=""
+                  >
+                    Plain</button
+                  ><button
+                    title="Hear it played the way the track has been playing"
+                    wf-onclick="post('app.nextStyle','style')"
+                    class="flex-1 h-7 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-style--in_style"
+                    wf-class="{{state.app.next.style==='style'?'bg-(--ink) text-white':'hover:bg-white'}}"
+                    value=""
+                  >
+                    In style
+                  </button>
+                </div>
+                <div class="flex gap-1.5">
+                  <select
+                    aria-label="How long the chord lasts"
+                    wf-value="state.app.next.len"
+                    wf-onchange="post('app.nextChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-length"
+                  ><option value="half">2 beats</option><option value="bar" selected="">1 bar</option><option value="two">2 bars</option></select
+                  ><select
+                    id="nextTrack"
+                    aria-label="Track the chord goes on"
+                    wf-onchange="post('app.nextTrack',event)"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-track"
+                  >
+                    <option wf-map="t of state.app.v.nextTracks">
+                      {{t.name}}
+                    </option>
+                  </select>
+                </div>
+                <p
+                  wf-if="state.app.v.nextPlays"
+                  class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 NextChord-note"
+                >
+                  {{state.app.v.nextPlays}}
+                </p>
+              </div>
+              <div class="sticky top-0 z-10 bg-(--case) -mx-3 px-3 py-1.5">
+                <button
+                  wf-onclick="post('app.addChord')"
+                  wf-disabled="!state.app.v.canAdd"
+                  class="w-full h-9 rounded px-3 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NextChord-add"
+                  wf-class="{{state.app.v.addCls}}"
+                  value=""
+                >
+                  <span class="block max-w-full truncate"
+                    >{{state.app.v.addText}}</span
+                  >
+                </button>
+              </div>
+              <div
+                wf-map="g of state.app.v.ideas"
+                class="flex flex-col gap-1.5"
+                wf-class="{{g.cls}}"
+              >
+                <h3 class="font-medium max-w-full truncate">{{g.title}}</h3>
+                <button
+                  wf-map="c of g.list"
+                  title="Hear it after the bar before"
+                  wf-onclick="post('app.tryChord',c.root,c.kind)"
+                  class="w-full rounded px-2.5 py-1.5 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  wf-class="{{c.cls}}"
+                  value=""
+                >
+                  <span class="flex items-baseline gap-2"
+                    ><span class="text-base font-semibold max-w-24 truncate"
+                      >{{c.name}}</span
+                    ><span class="text-(--mute) max-w-16 truncate"
+                      >{{c.roman}}</span
+                    ><span class="ml-auto text-xs text-(--mute) max-w-24 truncate"
+                      >{{c.tag}}</span
+                    ></span
+                  ><span
+                    class="block leading-snug max-h-10 overflow-hidden line-clamp-2"
+                    >{{c.why}}</span
+                  >
+                </button>
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <h3 class="font-medium">Circle of fifths</h3>
+                <p class="text-(--mute)">
+                  Neighbors sound close, far sides sound strange. Light ones belong to the key. Click any to hear it.
+                </p>
+                <div
+                  class="NextChord-circle"
+                  wf-innerhtml="state.app.v.wheel"
+                  wf-onclick="post('app.tryWheel',event)"
+                ></div>
+              </div>
+            </section>
             <section
               id="sel"
               class="px-3 py-3 border-b border-[#a9ada6] pt-1 flex flex-col gap-3 Selection"
@@ -934,6 +1231,17 @@
                     wf-onchange="post('app.commit')"
                     class="flex-1 min-w-0 h-8 px-2 rounded bg-(--key) focus:bg-white"
                     value="" /></label
+                ><label
+                  wf-if="state.app.v.synth"
+                  class="flex items-center gap-2 cursor-pointer Selection-trackChords"
+                  title="Turn off for a melody or effect that shouldn't change what chord Sin hears"
+                  ><input
+                    type="checkbox"
+                    wf-checked="state.app.v.countsForChords"
+                    wf-onclick="post('app.toggleOffChords')"
+                    class="accent-(--ink) shrink-0"
+                    value="on"
+                  />Listen to it for chords</label
                 ><button
                   wf-onclick="post('app.removeTrack')"
                   class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) hover:bg-(--key) -mx-0 Selection-removeTrack"
@@ -1089,22 +1397,22 @@
               <div
                 class="max-h-72 overflow-y-auto -mx-3 px-3 flex flex-col gap-1 PatternList-items"
               >
-              <button
-                wf-map="g of state.app.v.patterns"
-                wf-onclick="post('app.goToPattern',g.id)"
-                class="h-8 -mx-2 px-2 rounded flex items-center gap-2 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
-                wf-class="{{g.cls}}"
-                value=""
-              >
-                <span
-                  class="size-4 rounded-sm shrink-0 border border-black/25"
-                  wf-class="{{g.color}}"
-                ></span
-                ><span class="flex-1 truncate">{{g.name}}</span
-                ><span class="text-(--mute) max-w-20 truncate"
-                  >{{g.count}}</span
+                <button
+                  wf-map="g of state.app.v.patterns"
+                  wf-onclick="post('app.goToPattern',g.id)"
+                  class="h-8 -mx-2 px-2 rounded flex items-center gap-2 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+                  wf-class="{{g.cls}}"
+                  value=""
                 >
-              </button>
+                  <span
+                    class="size-4 rounded-sm shrink-0 border border-black/25"
+                    wf-class="{{g.color}}"
+                  ></span
+                  ><span class="flex-1 truncate">{{g.name}}</span
+                  ><span class="text-(--mute) max-w-20 truncate"
+                    >{{g.count}}</span
+                  >
+                </button>
               </div>
               <p
                 wf-if="!state.app.v.patterns.length"
@@ -1550,6 +1858,79 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+      <div
+        wf-if="state.app.exportAsk"
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 ExportChoice"
+        hidden=""
+      >
+        <div
+          role="dialog"
+          aria-label="What to export"
+          class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
+        >
+          <h2 class="text-lg font-semibold mb-1">What should be exported?</h2>
+          <p class="text-sm text-(--dim) mb-4">
+            This song has labeled sections. Export it whole, or each section as
+            its own file, all in one ZIP.
+          </p>
+          <div class="flex flex-col gap-2">
+            <button
+              wf-onclick="post('app.exportAs', state.app.exportAsk, 'whole')"
+              class="h-10 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ExportChoice-whole"
+              value=""
+            >
+              <i class="nf nf-fa-music w-5" aria-hidden="true"></i> The whole
+              song</button
+            ><button
+              wf-onclick="post('app.exportAs', state.app.exportAsk, 'sections')"
+              class="h-10 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ExportChoice-sections"
+              value=""
+            >
+              <i class="nf nf-fa-file_zip_o w-5" aria-hidden="true"></i> Only
+              the labeled sections (ZIP)</button
+            ><button
+              wf-onclick="post('app.cancelExport')"
+              class="h-9 px-3 self-end rounded text-(--dim) hover:text-white cursor-pointer ExportChoice-cancel"
+              value=""
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+      <div
+        wf-if="state.app.progress"
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 ExportProgress"
+        hidden=""
+      >
+        <div
+          role="dialog"
+          aria-label="Export progress"
+          class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
+        >
+          <div class="flex items-baseline gap-3 mb-3">
+            <h2 class="flex-1 min-w-0 text-lg font-semibold truncate">
+              {{state.app.progress?.title}}
+            </h2>
+            <span class="shrink-0 tabular-nums text-(--dim)"
+              >{{state.app.progress?.n}}%</span
+            >
+          </div>
+          <div
+            class="h-2 rounded-full bg-(--line) overflow-hidden"
+            role="progressbar"
+            aria-label="Export progress"
+          >
+            <div
+              class="h-full bg-(--yel) transition-[width] ExportProgress-bar"
+              wf-class="{{state.app.progress?.bar}}"
+            ></div>
+          </div>
+          <p class="mt-2 min-h-5 text-sm text-(--dim) truncate max-w-full">
+            {{state.app.progress?.detail}}
+          </p>
         </div>
       </div>
       <div class="Tips fixed inset-0 z-[70] pointer-events-none">
