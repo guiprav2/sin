@@ -396,6 +396,15 @@
                     <i class="nf nf-fa-repeat" aria-hidden="true"></i></button
                   ><button
                     wf-if="state.app.v.section"
+                    title="Copy this section and everything in it, still linked"
+                    aria-label="Copy this section"
+                    wf-onclick="post('app.copySection')"
+                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) Sections-copy"
+                    value=""
+                  >
+                    <i class="nf nf-fa-copy" aria-hidden="true"></i></button
+                  ><button
+                    wf-if="state.app.v.section"
                     title="Delete this section"
                     aria-label="Delete this section"
                     wf-onclick="post('app.removeSection')"
@@ -611,6 +620,15 @@
                 </button>
                 <div class="ml-auto flex flex-wrap items-center gap-x-3 pr-1.5">
                   <button
+                    title="Color notes by what they are to the chord: root, third, fifth, seventh, passing, or rubbing against it"
+                    wf-onclick="post('app.toggleRoles')"
+                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-roles"
+                    wf-class="{{state.app.v.rolesBtn}}"
+                    value=""
+                  >
+                    <i class="nf nf-fa-paint_brush" aria-hidden="true"></i
+                    >Roles</button
+                  ><button
                     title="See the chords, correct them, and hear what could come next"
                     wf-onclick="post('app.toggleHarmony')"
                     class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-chords"
@@ -1158,10 +1176,26 @@
                   {{state.app.v.title}}
                 </h2>
                 <p
-                  class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Selection-info"
+                  class="text-(--mute) overflow-hidden Selection-info max-h-25 line-clamp-5"
                 >
                   {{state.app.v.sub}}
                 </p>
+                <div
+                  wf-if="state.app.v.roleKey.length"
+                  class="flex flex-wrap gap-x-3 gap-y-1 Selection-roles"
+                >
+                  <span
+                    wf-map="r of state.app.v.roleKey"
+                    class="flex items-center gap-1.5 max-w-24"
+                    ><span
+                      class="size-3 rounded-sm border border-black/30 shrink-0"
+                      wf-class="{{r.cls}}"
+                    ></span
+                    ><span class="max-w-18 truncate capitalize"
+                      >{{r.name}}</span
+                    ></span
+                  >
+                </div>
               </div>
               <div wf-if="state.app.v.movable" class="Move">
                 <h3 class="font-medium mb-1.5">Move in time</h3>
@@ -1469,8 +1503,46 @@
                 value=""
               >
                 <i class="nf nf-fa-plus" aria-hidden="true"></i>Place copy at
-                playhead</button
-              ><button
+                playhead
+              </button>
+              <div
+                wf-if="state.app.v.canFit"
+                class="flex flex-col gap-1.5 Pattern-voices"
+              >
+                <span class="text-(--mute)">Add a second voice</span>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button
+                    wf-onclick="post('app.harmonize',2)"
+                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--3rd_above"
+                    title="Sing along a third above, on chord notes where this line is on chord notes"
+                    value=""
+                  >
+                    3rd above</button
+                  ><button
+                    wf-onclick="post('app.harmonize',-2)"
+                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--3rd_below"
+                    title="Sing along a third below"
+                    value=""
+                  >
+                    3rd below</button
+                  ><button
+                    wf-onclick="post('app.harmonize',5)"
+                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--6th_above"
+                    title="Sing along a sixth above"
+                    value=""
+                  >
+                    6th above</button
+                  ><button
+                    wf-onclick="post('app.harmonize',-5)"
+                    class="h-7 px-1.5 rounded flex-1 whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-voice--6th_below"
+                    title="Sing along a sixth below: warm and open"
+                    value=""
+                  >
+                    6th below
+                  </button>
+                </div>
+              </div>
+              <button
                 wf-onclick="post('app.forkPattern')"
                 class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white Pattern-fork"
                 title="Makes a separate pattern with the same notes. Changes to it stay out of the others."

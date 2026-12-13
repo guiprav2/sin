@@ -8,17 +8,18 @@ import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
 import { Tips, bem, touched } from '../lib/tips.js';
-import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, rootName, same, timeline, toneNames, tones } from '../lib/harmony.js';
+import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, roles, rootName, same, timeline, toneNames, tones } from '../lib/harmony.js';
 import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 
 let ROWS = 20;
 let SPEEDS = [[4, '¼×', 'four times as slow'], [2, '½×', 'twice as slow'], [1, '1×', ''], [0.5, '2×', 'twice as fast'], [0.25, '4×', 'four times as fast']];
+let voiceName = V => `${{ 2: '3rd', 3: '4th', 4: '5th', 5: '6th', 7: '8ve' }[Math.abs(V.voice)] || Math.abs(V.voice) + 1 + 'th'} ${V.voice > 0 ? 'above' : 'below'}`;
 let speed = V => SPEEDS.find(x => x[0] === (V?.rate || 1));
 
 // A variation's shape in a few characters: ⇄ backwards, ⇵ upside down, 2× as fast, +2 steps, -12st semitones, ✂ cropped.
-let shapeTag = (V, cropped) => [V.rev ? '⇄' : '', V.inv ? '⇵' : '', speed(V)[2] && speed(V)[1], V.steps ? (V.steps > 0 ? '+' : '') + V.steps : '', V.semis ? (V.semis > 0 ? '+' : '') + V.semis + 'st' : '', cropped ? '✂' : '', V.only === 'rhythm' ? 'rhythm' : V.only ? 'pitches' : '', V.fit ? 'fits' : ''].filter(Boolean).join(' ') || '≈';
+let shapeTag = (V, cropped) => [V.rev ? '⇄' : '', V.inv ? '⇵' : '', speed(V)[2] && speed(V)[1], V.steps ? (V.steps > 0 ? '+' : '') + V.steps : '', V.semis ? (V.semis > 0 ? '+' : '') + V.semis + 'st' : '', cropped ? '✂' : '', V.only === 'rhythm' ? 'rhythm' : V.only ? 'pitches' : '', V.voice ? voiceName(V) : '', V.fit ? 'fits' : ''].filter(Boolean).join(' ') || '≈';
 let SNAPS = { '1/4': 8, '1/8': 4, '1/16': 2, Off: 1 };
 let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
 let DRUMS = { 36: 'Kick', 38: 'Snare', 39: 'Clap', 41: 'Tom', 42: 'Hat', 45: 'Tom', 46: 'Open', 48: 'Tom', 49: 'Crash' };
@@ -30,6 +31,9 @@ let KEY_ROWS = [
   ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'],
 ];
 let STORAGE = 'sin.song', SCORE = 'sin.score';
+let ROLES = 'sin.roles', ROLE_COLORS = { root: '#f5cf45', third: '#8fce6a', fifth: '#f1e8d2', seventh: '#b9a6f2', passing: '#72bcd4', tension: '#f0523f' };
+// What a note is colored as. The notes that stand in for a third or a seventh share its color.
+let roleOf = r => r && (r.role !== 'chord' ? r.role : { second: 'third', fourth: 'third', sixth: 'seventh' }[r.part] || r.part);
 // The rack's blocks, for semantic classes like Filter-knob--cutoff.
 let RACK = { arp: 'Arpeggiator', osc1: 'Osc1', osc2: 'Osc2', filter: 'Filter', env: 'Envelope', inst: 'Shape', mono: 'Mono', out: 'Output' };
 
@@ -104,7 +108,7 @@ export default class App {
     song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     sectionId: 0, sectionName: '', exportAsk: '', progress: null,
-    view: { bar: 0, bars: 8, top: 76 }, score: localStorage.getItem(SCORE) !== 'off', v: {}, tips: [],
+    view: { bar: 0, bars: 8, top: 76 }, score: localStorage.getItem(SCORE) !== 'off', roles: localStorage.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
     harmony: false, chordSel: null, chordRoot: '0', chordKind: '', next: { at: 0, len: 'bar', style: 'plain', track: 0 },
   };
@@ -336,20 +340,24 @@ export default class App {
     v.beats = Array.from({ length: Math.min(128, (state.view.bars * bar) / (state.view.bars > 8 ? 8 : 4)) }, (_, i) =>
       this.vm('beat' + i, { cls: (i * (state.view.bars > 8 ? 8 : 4)) % bar === 0 ? 'border-white/20' : 'border-white/5' }));
 
+    this.roles = track?.type === 'synth' ? roles(notes, this.chords) : new Map();
+    let byRole = state.roles && track?.type === 'synth', shade = n => ROLE_COLORS[roleOf(this.roles.get(n))] || '#8f958d';
+    v.roleKey = byRole ? Object.entries(ROLE_COLORS).map(([name, c]) => this.vm('role' + name, { name, cls: `bg-[${c}]` })) : [];
+    v.rolesBtn = state.roles ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--ivory) hover:bg-(--line)';
     let linked = G.linked(song, this.sel), named = Object.fromEntries(song.patterns.map(g => [g.id, g.name]));
     let noteCls = (base, n) => bem(base, { p: named[n.m[0]?.g], t: n.s, n: n.p });
     v.notes = notes.filter(n => seen(n.s, n.d) && n.p <= top && n.p > top - ROWS).map(n => {
-      let cs = [...new Set(n.m.map(m => color[m.g]))], arp = track.type === 'synth' && this.arpFor(track, n);
+      let cs = byRole ? [shade(n)] : [...new Set(n.m.map(m => color[m.g]))], arp = track.type === 'synth' && this.arpFor(track, n);
       let fill = arp ? `bg-[${cs[0] || '#f1e8d2'}]/25 border-[${cs[0] || '#f1e8d2'}]` : 'border-(--scr) ' + (cs.length > 1 ? `bg-linear-to-b from-[${cs[0]}] from-50% to-[${cs[1]}] to-50%` : `bg-[${cs[0] || '#f1e8d2'}]`);
       let ring = this.sel.has(n.id) ? 'outline-2 outline-white z-10' : linked.has(n) ? 'outline-1 outline-dashed outline-white/70' : '';
       return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}` });
     });
     v.arps = (track?.notes ? this.arpNotes(track) : []).filter(a => seen(a.s, a.d) && a.p <= top && a.p > top - ROWS).map((a, i) => {
-      let m = notes.find(n => n.id === a.id)?.m[0];
-      return this.vm('arp' + i, { cls: `${bem('PianoRoll-arpNote', { t: a.s, n: a.p })} left-[${x(a.s)}] w-[calc(${w(a.d)}-1px)] top-[${(top - a.p) * 5}%] bg-[${color[m?.g] || '#f1e8d2'}]` });
+      let n = notes.find(n => n.id === a.id), m = n?.m[0];
+      return this.vm('arp' + i, { cls: `${bem('PianoRoll-arpNote', { t: a.s, n: a.p })} left-[${x(a.s)}] w-[calc(${w(a.d)}-1px)] top-[${(top - a.p) * 5}%] bg-[${byRole && n ? shade(n) : color[m?.g] || '#f1e8d2'}]` });
     });
     v.vels = notes.filter(n => seen(n.s, 0.1)).sort((a, b) => b.v - a.v).map(n =>
-      this.vm('v' + n.id, { cls: `${noteCls('PianoRoll-velocity', n)} left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? 'outline-1 outline-white' : ''}` }));
+      this.vm('v' + n.id, { cls: `${noteCls('PianoRoll-velocity', n)} left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${byRole ? shade(n) : color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? 'outline-1 outline-white' : ''}` }));
 
     // Pattern bars, packed into as few rows as overlaps allow.
     let mine = all.filter(c => c.track === track?.id && seen(c.s, c.e - c.s)), ends = [], order = song.patterns.map(g => g.id);
@@ -405,9 +413,10 @@ export default class App {
     let mine = new Map(heard.filter(n => n.track === track.id).map(n => [n.id, n]));
     let score = compose(track, song.key);
     for (let e of score.staves.flatMap(st => st.voices.flat())) for (let h of e.heads) h.n = mine.get(h.n.id) || h.n;
+    let byId = new Map(state.roles ? [...this.roles].map(([n, r]) => [n.id, ROLE_COLORS[roleOf(r)]]) : []), inked = id => byId.get(id) || '';
     let { height, head, body } = engrave(score, {
       key: song.key, beats: song.beats, bar: state.view.bar, bars: state.view.bars, width, gutter: 64, heard, chords: this.chords,
-      color: n => (this.sel.has(n.id) ? '#f5cf45' : ''),
+      color: n => (this.sel.has(n.id) ? '#f5cf45' : inked(n.id)),
       cls: n => bem('PianoRoll-scoreNote', { p: named[n.m[0]?.g], t: n.s, n: n.p }),
     });
     room(height);
@@ -476,12 +485,13 @@ export default class App {
       let chord = track.type === 'synth' && outline(chosen.map(n => ({ p: n.p, w: n.d })), song.key);
       v.title = `${plural(chosen.length, 'note')} selected`;
       v.sub = `${track.name}, ${first >= last ? `bar ${first}` : `bars ${first} to ${last}`}.${chord ? ` Outlines ${rootName(chord.root, song.key)}${chord.kind === '' || chord.kind === 'm' ? ' ' : ''}${KIND_NAMES[chord.kind]}.` : ''}`;
+      if (chosen.length === 1 && track.type === 'synth') v.sub += this.noteRole(chosen[0]);
     } else if (clip) {
       v.title = clip.name;
       v.sub = `${track.name}, ${clip.secs.toFixed(1)} seconds.`;
     } else {
       v.title = track ? track.name : 'No tracks';
-      v.sub = !track ? 'Add a track to get started.' : track.notes ? 'Drag across notes, or along the bar numbers, to select a range.' : 'Click a clip to select it.';
+      v.sub = !track ? 'Add a track to get started.' : track.notes ? state.roles && track.type === 'synth' ? 'Colored by what each note is to its chord. Select one to see why.' : 'Drag across notes, or along the bar numbers, to select a range.' : 'Click a clip to select it.';
     }
 
     v.pattern = focused ? song.patterns.find(g => g.id === focused.g) : null;
@@ -498,10 +508,10 @@ export default class App {
         let src = mine.find(c => c.c === V.src), base = src ? src.s : V.from, beats = x => +(x / BEAT).toFixed(2);
         let tr = (V.steps ? [`${V.steps > 0 ? '+' : ''}${V.steps} ${Math.abs(V.steps) === 1 ? 'step' : 'steps'}`] : []).concat(V.semis ? [`${V.semis > 0 ? '+' : ''}${V.semis} semitone${Math.abs(V.semis) === 1 ? '' : 's'}`] : []);
         let whole = src && V.from <= src.s && V.to >= src.e;
-        v.varyText = `Variation of the copy at bar ${src ? Math.floor(src.s / bar) + 1 : '?'}: ${[V.rev ? 'reversed' : '', V.inv ? 'upside down' : '', speed(V)[2], ...tr, whole ? '' : `beats ${beats(V.from - base)} to ${beats(V.to - base)} of it`].filter(Boolean).join(', ') || (V.fit || V.only ? 'linked' : 'unchanged')}. ${V.only === 'rhythm' ? 'They share the rhythm; the pitches here are its own.' : V.only ? 'They share the pitches; the rhythm here is its own.' : 'Edits to either reach both.'}`;
-        if (V.fit) {
+        v.varyText = `Variation of the copy at bar ${src ? Math.floor(src.s / bar) + 1 : '?'}: ${[V.rev ? 'reversed' : '', V.inv ? 'upside down' : '', speed(V)[2], ...tr, V.voice ? `a ${voiceName(V)}` : '', whole ? '' : `beats ${beats(V.from - base)} to ${beats(V.to - base)} of it`].filter(Boolean).join(', ') || (V.fit || V.only ? 'linked' : 'unchanged')}. ${V.only === 'rhythm' ? 'They share the rhythm; the pitches here are its own.' : V.only ? 'They share the pitches; the rhythm here is its own.' : 'Edits to either reach both.'}`;
+        if (V.fit || V.voice) {
           let names = G.chordsFor(song, focused).map(c => chordName(c, song.key));
-          v.varyText += names.length ? ` Fitted to ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}.` : ' No other part says what the chord is here. Set one in the chord row.';
+          v.varyText += names.length ? ` ${V.fit ? 'Fitted to' : 'Over'} ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}.` : ' No other part says what the chord is here. Set one in the chord row.';
         }
         v.trText = [V.steps ? `${V.steps > 0 ? '+' : ''}${V.steps}` : '', V.semis ? `${V.semis > 0 ? '+' : ''}${V.semis}st` : ''].filter(Boolean).join(' ') || '0';
       } else {
@@ -518,6 +528,17 @@ export default class App {
       id: g.id, name: g.name, count: plural(all.filter(c => c.g === g.id).length, 'copy', 'copies'),
       color: `bg-[${g.color}]`, cls: `${bem('PatternList-item', { p: g.name })} ${g === v.pattern ? 'bg-(--key)' : 'hover:bg-(--key)'}`,
     }));
+  }
+
+  // What a note does over its chord, in a sentence.
+  noteRole(n) {
+    let r = this.roles.get(n), { key } = this.song;
+    if (!r) return '';
+    let name = p => rootName(M.mod(p, 12), key), chord = chordName(r.chord, key), all = tones(r.chord);
+    if (r.role === 'chord') return ` ${toneNames(r.chord, key)[all.indexOf(M.mod(n.p, 12))]} is the ${r.part} of ${chord}.`;
+    if (r.role === 'passing') return r.from && r.to ? ` ${name(n.p)} passes over ${chord}, from ${name(r.from.p)} to ${name(r.to.p)}.` : ` ${name(n.p)} passes over ${chord}, ${r.to ? `into ${name(r.to.p)}` : `out of ${name(r.from.p)}`}.`;
+    let close = [-1, 1, -2, 2].find(k => all.includes(M.mod(n.p + k, 12)));
+    return ` ${name(n.p)} isn't in ${chord}. ${r.to ? `It rubs, then resolves to ${name(r.to.p)}.` : `It rubs against ${toneNames(r.chord, key)[all.indexOf(M.mod(n.p + close, 12))]}.`}`;
   }
 
   /* Chords: correcting what Sin hears, and finding the next one */
@@ -1425,6 +1446,20 @@ export default class App {
     this.commit();
   }
 
+  // at: in ticks, or left out to find a free place.
+  copySection(s, at, name) {
+    let { song, bar } = this, len = s.b - s.a;
+    let taken = (a, b) => song.tracks.some(t => (t.notes || []).some(n => n.s < b && n.s + n.d > a && !(n.s < s.b && n.s >= s.a)) || (t.clips || []).some(c => c.s < b && c.s + c.secs * this.rate > a)) || song.sections.some(x => x !== s && x.a < b && x.b > a);
+    if (at === undefined) at = !taken(s.b, s.b + len) ? s.b : Math.ceil(Math.max(this.end, ...song.sections.map(x => x.b)) / bar) * bar;
+    else if (at < s.b && at + len > s.a || taken(at, at + len)) throw new Error("There's already something there");
+    G.copyStretch(song, s.a, s.b, at, s.name);
+    let base = s.name.replace(/ \d+$/, ''), names = song.sections.map(x => x.name), i = 2;
+    while (names.includes(`${base} ${i}`)) i++;
+    let made = { id: song.next++, name: name || `${base} ${i}`, a: at, b: at + len };
+    song.sections.push(made);
+    return made;
+  }
+
   playheadSnapped() {
     return Math.round(this.pos / this.snap) * this.snap;
   }
@@ -1637,6 +1672,16 @@ export default class App {
       if (!s) return;
       Object.assign(this.song.loop, { on: true, a: s.a, b: s.b });
       this.commit();
+    },
+
+    // Copies the picked section, with everything in it, right after itself if there's room, or else to the end of the song.
+    copySection: () => {
+      let s = this.song.sections.find(x => x.id === this.state.sectionId);
+      if (!s) return;
+      let made = this.copySection(s);
+      this.commit();
+      this.actions.pickSection(made.id);
+      this.say(`Copied ${s.name} to bar ${Math.floor(made.a / this.bar) + 1}. Give it its own chords in the chord row, and the fitted parts follow.`);
     },
 
     removeSection: () => {
@@ -1930,6 +1975,22 @@ export default class App {
       this.refresh();
       this.say(`Added ${name}. Undo takes it back.`);
       return ids;
+    },
+
+    // Colors notes by what they do over their chord, instead of by pattern.
+    toggleRoles: on => {
+      this.state.roles = on ?? !this.state.roles;
+      try { localStorage.setItem(ROLES, this.state.roles ? 'on' : 'off'); } catch (err) { console.warn('Not saved', err); }
+      this.refresh();
+    },
+
+    // Adds a voice to the focused copy, some steps above or below.
+    harmonize: steps => {
+      if (!this.focus) return;
+      if (this.track?.type !== 'synth') return this.say('Voices go on instrument tracks.');
+      let made = G.harmonize(this.song, this.focus, steps);
+      this.selectCopy(G.copies(this.song, made.g).find(c => c.c === made.c));
+      this.commit();
     },
 
     toggleScore: on => {

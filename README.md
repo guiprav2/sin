@@ -8,7 +8,12 @@ Sin runs in the browser. Write a riff once and have every copy follow your edits
 
 - [Get started](#get-started)
 - [The tour, and what each feature does for you](#the-tour-and-what-each-feature-does-for-you)
-  - [Part 1: Meet Sin](#part-1-meet-sin) · [Part 2: Chords and the synth](#part-2-chords-and-the-synth) · [Part 3: A melody and its variations](#part-3-a-melody-and-its-variations) · [Part 4: The agent joins in](#part-4-the-agent-joins-in) · [Part 5: The score and the next chord](#part-5-the-score-and-the-next-chord)
+  - [Part 1: Meet Sin](#part-1-meet-sin)
+  - [Part 2: Chords and the synth](#part-2-chords-and-the-synth)
+  - [Part 3: A melody and its variations](#part-3-a-melody-and-its-variations)
+  - [Part 4: The agent joins in](#part-4-the-agent-joins-in)
+  - [Part 5: The score and the next chord](#part-5-the-score-and-the-next-chord)
+  - [Part 6: One bar becomes a whole song](#part-6-one-bar-becomes-a-whole-song)
 - [The harness bridge: jamming with an agent](#the-harness-bridge-jamming-with-an-agent)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Good to know](#good-to-know)
@@ -51,7 +56,7 @@ Four short videos build one song, *Lantern in the Fog*, from a blank page while 
 
 ### Part 1: Meet Sin
 
-[![Part 1 of 4: Meet Sin (5 min)](docs/tour/sin-tour-1-meet-sin.jpg)](docs/tour/sin-tour-1-meet-sin.mp4)
+[![Part 1 of 4: Meet Sin (5 min)](docs/tour/sin-tour-1-meet-sin.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-1-meet-sin.mp4)
 
 A look around with the finished song playing, then a blank song: a heartbeat drawn on the drums note by note, turned into a pattern, copied across eight bars, and edited once to change every copy.
 
@@ -91,7 +96,7 @@ The rule to remember: **editing the notes changes every copy, and moving or dele
 
 ### Part 2: Chords and the synth
 
-[![Part 2 of 4: Chords and the synth (4 min)](docs/tour/sin-tour-2-chords-and-the-synth.jpg)](docs/tour/sin-tour-2-chords-and-the-synth.mp4)
+[![Part 2 of 4: Chords and the synth (4 min)](docs/tour/sin-tour-2-chords-and-the-synth.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-2-chords-and-the-synth.mp4)
 
 A pad of slow chords, drawn by hand and named by Sin, then the built-in synth: waveforms, tuning, the filter, the envelope, volume, delay and reverb, each turned while the chords play so you hear what it does.
 
@@ -121,7 +126,7 @@ A pad of slow chords, drawn by hand and named by Sin, then the built-in synth: w
 
 ### Part 3: A melody and its variations
 
-[![Part 3 of 4: A melody and its variations (5 min)](docs/tour/sin-tour-3-a-melody-and-its-variations.jpg)](docs/tour/sin-tour-3-a-melody-and-its-variations.mp4)
+[![Part 3 of 4: A melody and its variations (5 min)](docs/tour/sin-tour-3-a-melody-and-its-variations.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-3-a-melody-and-its-variations.mp4)
 
 A music box melody, copied as variations that are transposed, reversed and cropped, and still follow every edit to the original. Edits made inside a variation flow back too. Then one copy is forked into a pattern of its own, another is unlinked into plain notes, and the [harness bridge](#the-harness-bridge-jamming-with-an-agent) gets its first mention.
 
@@ -129,20 +134,9 @@ A music box melody, copied as variations that are transposed, reversed and cropp
 
 **To make a variation,** select a copy that isn't the only one and use **Reverse**, **Invert**, **Transpose**, **Crop**, **Speed**, **Follow** or **Fit to the chords** under its name. It becomes a variation of another copy, its source. Cropping only trims: what's left stays where it was. A variation made from a variation keeps its shape. If you delete a variation's source, it follows another copy; if none is left, it becomes a pattern of its own.
 
-#### Patterns that follow the chords
-
-A copy with **Fit to the chords** on moves its notes from the chord the original is played over to the one at its own place. What was a chord note stays a chord note, and passing notes stay in between.
-
-Sin hears the chords from everything *except* the fitted copies, plus any you set by hand. So there are two ways to lead:
-
-- **Let a part lead.** Write the chords on one track, and fit the bass and the tune to it.
-- **Let the chord row lead.** Fit every part, then click or drag along the chord row and pick the chords there. The whole band moves.
-
-You can edit a fitted copy too: the original changes to whatever makes the note you asked for, or the closest there is.
-
 ### Part 4: The agent joins in
 
-[![Part 4 of 4: The agent joins in (8 min)](docs/tour/sin-tour-4-the-agent-joins-in.jpg)](docs/tour/sin-tour-4-the-agent-joins-in.mp4)
+[![Part 4 of 4: The agent joins in (8 min)](docs/tour/sin-tour-4-the-agent-joins-in.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-4-the-agent-joins-in.mp4)
 
 Over the bridge, the agent writes a bass with two deliberate mistakes and fixes them, a harp for the arpeggiator, and a cello for mono and glide. Then solo and mute, more of the editor, the letter-key piano, undo and redo, and exporting the song.
 
@@ -190,7 +184,7 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 
 ### Part 5: The score and the next chord
 
-[![Part 5: The score and the next chord (7 min)](docs/tour/sin-tour-5-the-score-and-the-next-chord.jpg)](docs/tour/sin-tour-5-the-score-and-the-next-chord.mp4)
+[![Part 5: The score and the next chord (7 min)](docs/tour/sin-tour-5-the-score-and-the-next-chord.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-5-the-score-and-the-next-chord.mp4)
 
 A new song, *Sunday Letter*: a melody turns into sheet music as it's written, a piano joins on two staves, and Sin names the chords. Then it suggests what could come next, and four chords picked from its ideas finish the phrase.
 
@@ -203,6 +197,36 @@ To watch it play itself in your own Sin, run `node docs/tour/score-and-chords.mj
 | **Live score** | See the selected track as sheet music, right above its notes and redrawn as you edit: clefs, key signature, beams, ties, voices and drum notation are worked out for you. Click a written note to select it, and press **Score** to hide it. Rhythms are tidied to what a musician would write, and it's easiest to read at 8 bars or fewer. |
 | **Chord names** | Read the harmony above the notes, with changes inside a bar and passing notes left out. Click a chord to see its notes or correct it, or drag along the row to name some beats yourself. Turn off **Listen to it for chords** on a track whose melody confuses things. |
 | **Next chord** | Press **Chords** and hear what could come next, grouped by feel: come home, move away, build tension, surprise me. Each is played after the bar before it, with a line on why it works, and the circle of fifths shows how far from home it is. **Plain** holds the chord; **In style** plays it the way the track has been playing. **Add** writes it as a pattern. |
+
+### Part 6: One bar becomes a whole song
+
+[![Part 6: One bar becomes a whole song (6 min)](docs/tour/sin-tour-6-one-bar-becomes-a-whole-song.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-6-one-bar-becomes-a-whole-song.mp4)
+
+Five notes turn into *One Bar*, a verse and a chorus for four players. The bar is fitted to four chords, with colors showing what each note does. Then it's turned upside down, slowed down and given a second voice. The verse is copied and gets new chords, and at the end one changed note is heard all through the song.
+
+To watch it play itself in your own Sin, run `node docs/tour/one-bar-song.mjs` with the page open. The same keys work as in Part 5.
+
+#### Colors and voices
+
+| Feature | What it does for you |
+|---|---|
+| **Roles** | Colors notes by what they are to the chord: root, third, fifth, seventh, passing through, or rubbing against it. When a chord changes, so do the colors, even for a note that stays. Select one note to read why, like "E is the third of C". The score is colored too. |
+| **Add a second voice** | One click sings along with a pattern copy, a third or a sixth above or below. Over chord notes it finds another chord note, so it stays sweet when the chords change, and it follows every edit to the line. |
+
+#### Turn a verse into a chorus
+
+Pick a labeled section and click its **copy** button. Everything in it, on every track, is copied right after it (or to the end of the song, if something's already there), and the patterns stay linked. Give the copy new chords in the chord row, and the parts that follow the chords move with them, while the original stays as it was. Rewrite a note in the verse, and the chorus changes too.
+
+#### Patterns that follow the chords
+
+A copy with **Fit to the chords** on moves its notes from the chord the original is played over to the one at its own place. What was a chord note stays a chord note, and passing notes stay in between.
+
+Sin hears the chords from everything *except* the fitted copies, plus any you set by hand. So there are two ways to lead:
+
+- **Let a part lead.** Write the chords on one track, and fit the bass and the tune to it.
+- **Let the chord row lead.** Fit every part, then click or drag along the chord row and pick the chords there. The whole band moves.
+
+You can edit a fitted copy too: the original changes to whatever makes the note you asked for, or the closest there is.
 
 ## The harness bridge: jamming with an agent
 
