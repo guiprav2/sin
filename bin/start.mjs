@@ -36,7 +36,13 @@ let server = http.createServer((req, res) => {
     else if (err) file = path.join(root, 'index.html');
     fs.readFile(file, (err, data) => {
       if (err) return res.writeHead(404).end();
-      res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }).end(data);
+      let headers = { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' };
+      // Parts of a file, which browsers ask for to play video and skip around in it: "bytes=0-99", "bytes=100-" or "bytes=-100" (the last 100).
+      let [, a, b] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '') || [];
+      if (!a && !b) return res.writeHead(200, headers).end(data);
+      let from = a ? +a : Math.max(0, data.length - b), to = a && b ? Math.min(+b, data.length - 1) : data.length - 1;
+      if (from > to) return res.writeHead(416, { 'Content-Range': `bytes */${data.length}` }).end();
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${from}-${to}/${data.length}` }).end(data.subarray(from, to + 1));
     });
   });
 });

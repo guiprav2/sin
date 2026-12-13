@@ -29,65 +29,81 @@
   >
     <div>
       <div id="TourPlayer" class="TourPlayer">
-        <div
-          wf-onattach="(_1.id = this.screenId, post('landing.fit', _1))"
-          class="relative aspect-[16/10] overflow-hidden rounded-lg bg-[#171a19] shadow-[0_2px_0_#9b9f98,0_18px_40px_-18px_rgb(0_0_0/0.55)] TourPlayer-screen"
-        >
-          <button
-            wf-if="!this.p.src"
-            wf-onclick="post('landing.play', this.props.part)"
-            class="group absolute inset-0 size-full cursor-pointer focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-[#f5cf45] TourPlayer-start"
-            value=""
+        <video
+          wf-if="state.landing.small"
+          wf-onattach="(_1.id = this.videoId, _1.poster = wfProjectUrl(this.p.poster))"
+          wf-src="this.p.video"
+          wf-title="'Part ' + this.props.part + ': ' + this.p.title"
+          wf-onplay="post('landing.watching', this.props.part)"
+          controls=""
+          playsinline=""
+          preload="none"
+          class="block w-full aspect-[5/3] rounded-lg bg-[#171a19] shadow-[0_2px_0_#9b9f98,0_18px_40px_-18px_rgb(0_0_0/0.55)] focus-visible:outline-4 focus-visible:outline-[#f5cf45] TourPlayer-video"
+        ></video>
+        <div wf-if="!state.landing.small">
+          <div
+            wf-onattach="(_1.id = this.screenId, post('landing.fit', _1))"
+            class="relative aspect-[16/10] overflow-hidden rounded-lg bg-[#171a19] shadow-[0_2px_0_#9b9f98,0_18px_40px_-18px_rgb(0_0_0/0.55)] TourPlayer-screen"
           >
-            <img
-              wf-src="this.p.poster"
-              alt=""
-              loading="lazy"
-              class="size-full object-cover object-left opacity-30 transition-opacity duration-300 group-hover:opacity-50"
-            />
-            <span
-              class="absolute inset-0 flex items-center justify-center gap-4 text-left text-[#f1e8d2]"
+            <button
+              wf-if="!this.p.src"
+              wf-onclick="post('landing.play', this.props.part)"
+              class="group absolute inset-0 size-full cursor-pointer focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-[#f5cf45] TourPlayer-start"
+              value=""
             >
+              <img
+                wf-src="this.p.poster"
+                alt=""
+                loading="lazy"
+                class="size-full object-cover object-left opacity-30 transition-opacity duration-300 group-hover:opacity-50"
+              />
               <span
-                class="grid place-items-center shrink-0 size-14 sm:size-20 rounded-full bg-[#f5cf45] text-[#171a19] text-xl sm:text-3xl transition-transform duration-200 group-hover:scale-105"
-                ><i class="nf nf-fa-play translate-x-0.5" aria-hidden="true"></i
-              ></span>
-              <span class="max-w-72"
-                ><span
-                  class="block max-w-72 truncate text-xl sm:text-3xl font-semibold"
-                  >{{this.props.part ? 'Start part ' + this.props.part : 'Start here'}}</span
-                ><span class="block max-w-72 truncate sm:text-lg"
-                  >{{this.p.length}}, with sound</span
-                ></span
+                class="absolute inset-0 flex items-center justify-center gap-4 text-left text-[#f1e8d2]"
               >
-            </span>
-          </button>
-          <iframe
-            wf-if="this.p.src"
-            wf-onattach="_1.id = this.frameId"
-            wf-src="this.p.src"
-            wf-title="'Sin, playing part ' + this.props.part + ' of the tour'"
-            allow="autoplay; fullscreen; microphone; midi"
-            class="absolute left-0 top-0 size-full origin-top-left border-0 TourPlayer-frame"
-          ></iframe>
-        </div>
-        <div
-          class="mt-3 flex items-center gap-4 min-h-8 text-base text-[#474d49]"
-        >
-          <p
-            role="status"
-            class="flex-1 min-w-0 max-w-full truncate TourPlayer-status"
+                <span
+                  class="grid place-items-center shrink-0 size-14 sm:size-20 rounded-full bg-[#f5cf45] text-[#171a19] text-xl sm:text-3xl transition-transform duration-200 group-hover:scale-105"
+                  ><i
+                    class="nf nf-fa-play translate-x-0.5"
+                    aria-hidden="true"
+                  ></i
+                ></span>
+                <span class="max-w-72"
+                  ><span
+                    class="block max-w-72 truncate text-xl sm:text-3xl font-semibold"
+                    >{{this.props.part ? 'Start part ' + this.props.part : 'Start here'}}</span
+                  ><span class="block max-w-72 truncate sm:text-lg"
+                    >{{this.p.length}}, with sound</span
+                  ></span
+                >
+              </span>
+            </button>
+            <iframe
+              wf-if="this.p.src"
+              wf-onattach="_1.id = this.frameId"
+              wf-src="this.p.src"
+              wf-title="'Sin, playing part ' + this.props.part + ' of the tour'"
+              allow="autoplay; fullscreen; microphone; midi"
+              class="absolute left-0 top-0 size-full origin-top-left border-0 TourPlayer-frame"
+            ></iframe>
+          </div>
+          <div
+            class="mt-3 flex items-center gap-4 min-h-8 text-base text-[#474d49]"
           >
-            {{({ running: 'Playing. Click anything inside to take over.', paused: 'Paused.', done: 'Finished. The song is yours to play with.', waiting: 'Click inside the player to allow sound.', failed: 'The tour stopped. Start over from the bar at its top.' })[this.p.status] || (this.p.src ? 'Opening Sin…' : '')}}
-          </p>
-          <button
-            wf-if="this.p.src"
-            wf-onclick="post('landing.fullscreen', this.props.part)"
-            class="h-8 px-3 shrink-0 rounded bg-[#e6e8e2] font-semibold text-[#1c1f1e] shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d93622] TourPlayer-fullscreen"
-            value=""
-          >
-            Full screen
-          </button>
+            <p
+              role="status"
+              class="flex-1 min-w-0 max-w-full truncate TourPlayer-status"
+            >
+              {{({ running: 'Playing. Click anything inside to take over.', paused: 'Paused.', done: 'Finished. The song is yours to play with.', waiting: 'Click inside the player to allow sound.', failed: 'The tour stopped. Start over from the bar at its top.' })[this.p.status] || (this.p.src ? 'Opening Sin…' : '')}}
+            </p>
+            <button
+              wf-if="this.p.src"
+              wf-onclick="post('landing.fullscreen', this.props.part)"
+              class="h-8 px-3 shrink-0 rounded bg-[#e6e8e2] font-semibold text-[#1c1f1e] shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d93622] TourPlayer-fullscreen"
+              value=""
+            >
+              Full screen
+            </button>
+          </div>
         </div>
       </div>
     </div>
