@@ -4,10 +4,13 @@
 
 Sin runs in the browser. Write a riff once and have every copy follow your edits, try arpeggios without touching the notes, pick from hundreds of sampled instruments, and line it all up with recordings and video. Connect an agent, and you can say "make the bass funkier" while the loop keeps playing.
 
+**New here?** Watch [Sin at a glance](docs/tour/sin-tour-0-sin-at-a-glance.mp4), and hear one bar become a song in 90 seconds.
+
 ![Sin with Night Errand open: the arrangement on top, the note editor below it, and the sound controls at the bottom](media/screenshot.png)
 
 - [Get started](#get-started)
 - [The tour, and what each feature does for you](#the-tour-and-what-each-feature-does-for-you)
+  - [Part 0: Sin at a glance](#part-0-sin-at-a-glance)
   - [Part 1: Meet Sin](#part-1-meet-sin)
   - [Part 2: Chords and the synth](#part-2-chords-and-the-synth)
   - [Part 3: A melody and its variations](#part-3-a-melody-and-its-variations)
@@ -52,7 +55,15 @@ Ports can be changed with `SIN_PORT` and `SIN_BRIDGE_PORT`, and `SIN_OPEN=0` ski
 
 ## The tour, and what each feature does for you
 
-Four short videos build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. A fifth starts another song to show the score and the chords. After each video comes a reference for the features it shows. The finished song is in [`songs/`](songs), so you can open it and pick it apart.
+Start with the 90-second glance. Then Parts 1 to 4 build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. Part 5 starts another song to show the score and the chords, and Part 6 grows a whole song from a single bar. After each video comes a reference for the features it shows. *Lantern in the Fog* is in [`songs/`](songs), so you can open it and pick it apart.
+
+### Part 0: Sin at a glance
+
+[![Part 0: Sin at a glance (90 seconds)](docs/tour/sin-tour-0-sin-at-a-glance.jpg)](docs/tour/sin-tour-0-sin-at-a-glance.mp4)
+
+Five notes become a song with a verse, a chorus and a small band, and the music never stops. Start here, then take the parts below at your own pace. [Part 6](#part-6-one-bar-becomes-a-whole-song) builds the same song slowly and explains each step.
+
+To watch it play itself in your own Sin, run `node docs/tour/at-a-glance.mjs` with the page open. Leave playback alone while it runs, because it follows the playhead.
 
 ### Part 1: Meet Sin
 
@@ -470,6 +481,7 @@ Changing Sin's own code with an agent? Have it read [AGENTS.md](AGENTS.md) first
 
 ## Credits
 
+- **[Webfoundry](https://www.webfoundry.app)**, the visual editor and runtime Sin is built with
 - **[Bravura](https://github.com/steinbergmedia/bravura)** by Steinberg, for the music symbols in the score ([license](lib/vendor/bravura/LICENSE))
 - **[GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)** by S. Christian Collins ([license](soundfonts/generaluser-LICENSE.txt))
 - **[MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/)**, adapted by S. Christian Collins from Michael Cowgill's mono version of FluidR3 by Frank Wen ([license](soundfonts/musescore-LICENSE.md))

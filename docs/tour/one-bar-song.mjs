@@ -3,15 +3,7 @@
 //
 //   node docs/tour/one-bar-song.mjs [--speed 1] [--from <scene>] [--step] [--keep]   (see player.mjs)
 import { batch, fast, play, sin, tip, wait } from './player.mjs';
-
-/* The music: 96 beats a minute, so a bar lasts 2.5 seconds. Only these four bars are ever written out */
-
-let TEMPO = 96, BAR = (4 * 60) / TEMPO;
-let MOTIF = [['D5', 0, 12, 84], ['B4', 12, 4, 70], ['A4', 16, 4, 72], ['G4', 20, 4, 70], ['B4', 24, 8, 80]].map(([p, s, d, v]) => ({ p, s, d, v }));
-let STRUM = [[0, 6, 62], [12, 4, 50], [20, 8, 58]].flatMap(([s, d, v]) => ['G3', 'B3', 'D4'].map(p => ({ p, s, d, v })));
-let BASS = [['G2', 0, 12, 84], ['D2', 12, 4, 66], ['G2', 16, 8, 78], ['B2', 24, 8, 70]].map(([p, s, d, v]) => ({ p, s, d, v }));
-let BEAT = [...[0, 12, 16, 28].map(s => ({ p: 36, s, d: 2, v: s % 16 ? 52 : 74 })), ...[0, 12, 24].map(s => ({ p: 37, s, d: 2, v: 62 })), ...[0, 4, 8, 12, 16, 20, 24, 28].map(s => ({ p: 42, s, d: 1, v: s % 8 ? 34 : 50 }))];
-let VERSE = ['G', 'Em', 'C', 'D7'], CHORUS = ['C', 'D', 'Bm', 'Em'];
+import { BAR, BASS, BEAT, CHORUS, MOTIF, STRUM, TEMPO, VERSE } from './one-bar.mjs';
 
 let chords = (bar, names) => batch(...names.map((chord, i) => ['chord.set', { from: `${bar + i}.1`, to: `${bar + i + 1}.1`, chord }]));
 let live = async (op, args) => { if (!fast) await sin(op, args); };
