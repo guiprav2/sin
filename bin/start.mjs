@@ -11,7 +11,7 @@ let root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let port = Number(process.env.SIN_PORT || 8780), bridgePort = Number(process.env.SIN_BRIDGE_PORT || 8786);
 let url = `http://localhost:${port}/app.html` + (bridgePort === 8786 ? '' : `?bridgePort=${bridgePort}`);
 
-if (!fs.existsSync(path.join(root, 'node_modules', 'ws'))) {
+if (!fs.existsSync(path.join(root, 'node_modules', '@julusian', 'midi'))) {
   console.log('Installing dependencies (first run)...');
   let r = spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
   if (r.status) process.exit(r.status);

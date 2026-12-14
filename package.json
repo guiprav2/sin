@@ -8,6 +8,7 @@
     "bridge": "node bin/bridge.mjs"
   },
   "dependencies": {
+    "@julusian/midi": "^3.9.0",
     "ws": "^8.23.0"
   }
 }

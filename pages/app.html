@@ -291,6 +291,72 @@
             >
               <i class="nf nf-fa-repeat" aria-hidden="true"></i>
             </button>
+            <div wf-if="state.app.bridge" class="menu relative ml-2">
+              <button
+                wf-onclick="post('app.toggleMenu','bridge')"
+                class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold flex items-center gap-2 BridgeMenu-button"
+                value=""
+              >
+                <span
+                  class="block w-2.5 h-2.5 flex-none self-center rounded-full border-2 border-(--mute) min-h-0!"
+                  wf-class="{{state.app.bridge === 'connected' ? 'bg-[#2f9e44] border-[#2f9e44]' : state.app.bridge === 'looking' ? 'bg-(--yel)' : ''}}"
+                  aria-hidden="true"
+                ></span
+                >Bridge
+              </button>
+              <div
+                wf-if="state.app.menu==='bridge'"
+                class="absolute right-0 top-10 z-50 w-72 p-4 rounded-md bg-white shadow-lg BridgeMenu"
+              >
+                <p
+                  role="status"
+                  class="max-h-12 overflow-hidden line-clamp-2 text-base font-semibold BridgeMenu-status"
+                >
+                  {{state.app.bridge === 'connected' ? 'Connected to this computer' : state.app.bridge === 'looking' ? 'Looking for your bridge…' : 'Bridge to your computer'}}
+                </p>
+                <p
+                  wf-if="state.app.bridge === 'connected'"
+                  class="mt-1 text-(--mute)"
+                >
+                  Programs on this computer, like an AI agent, can now see this
+                  song and change it. Every change they make can be undone.
+                </p>
+                <div
+                  wf-if="state.app.bridge !== 'connected'"
+                  class="mt-1 text-(--mute)"
+                >
+                  <p>
+                    The bridge connects Sin to programs on this computer, like
+                    an AI agent that works on the song with you. To start it, in
+                    your
+                    <a
+                      href="https://github.com/guiprav2/sin#connect-one"
+                      target="_blank"
+                      rel="noopener"
+                      class="underline underline-offset-2 hover:text-(--ink)"
+                      >copy of Sin</a
+                    >, run:
+                  </p>
+                  <code
+                    class="block my-2 px-2 py-1.5 rounded bg-(--scr) text-(--ivory) font-mono"
+                    >npm run bridge</code
+                  >
+                  <p>
+                    Your browser may ask whether this site can reach your
+                    computer. Safari doesn’t allow it.
+                  </p>
+                </div>
+                <button
+                  wf-onclick="post('app.toggleBridge')"
+                  class="mt-3 h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold BridgeMenu-toggle"
+                  value=""
+                >
+                  <span class="block max-w-32 truncate"
+                    >{{state.app.bridge === 'connected' ? 'Disconnect' : state.app.bridge === 'looking' ? 'Stop looking' : 'Connect'}}</span
+                  >
+                </button>
+              </div>
+            </div>
             <div class="menu relative ml-2" wf-if="!state.app.tour">
               <button
                 wf-onclick="post('app.toggleMenu','song')"
@@ -427,7 +493,7 @@
                   class="w-40 shrink-0 flex items-center gap-0.5 pl-1.5 pr-1.5"
                 >
                   <button
-                    wf-if="!state.app.v.section"
+                    wf-if="!state.app.v.section &amp;&amp; !state.app.v.sectionCount"
                     wf-onclick="post('app.addSection')"
                     title="Label the loop, or the playhead's bar, as a section"
                     class="flex-1 h-full text-left px-1.5 text-(--dim) hover:text-white cursor-pointer Sections-add"
@@ -435,7 +501,12 @@
                   >
                     <i class="nf nf-fa-tag" aria-hidden="true"></i> Add section
                   </button>
-                  <input
+                  <span
+                    wf-if="state.app.v.sectionCount"
+                    title="Ctrl or Shift + click a label to add it or take it out. Export them from the Song menu."
+                    class="flex-1 min-w-0 px-1.5 max-w-36 truncate text-(--yel) Sections-count"
+                    >{{state.app.v.sectionCount}}</span
+                  ><input
                     wf-if="state.app.v.section"
                     aria-label="Section name"
                     wf-value="state.app.sectionName"
@@ -460,16 +531,7 @@
                     class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) Sections-copy"
                     value=""
                   >
-                    <i class="nf nf-fa-copy" aria-hidden="true"></i></button
-                  ><button
-                    wf-if="state.app.v.section"
-                    title="Delete this section"
-                    aria-label="Delete this section"
-                    wf-onclick="post('app.removeSection')"
-                    class="size-5 shrink-0 rounded-sm text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer Sections-remove"
-                    value=""
-                  >
-                    <i class="nf nf-fa-trash" aria-hidden="true"></i>
+                    <i class="nf nf-fa-copy" aria-hidden="true"></i>
                   </button>
                 </div>
                 <div
@@ -479,7 +541,8 @@
                   <button
                     wf-map="s of state.app.v.sections"
                     wf-title="s.name"
-                    wf-onclick="post('app.pickSection', s.id)"
+                    wf-onclick="post('app.pickSection', s.id, event.ctrlKey || event.metaKey || event.shiftKey)"
+                    wf-ondblclick="event.ctrlKey || event.metaKey || event.shiftKey || post('app.selectSection', s.id)"
                     class="absolute inset-y-0.5 px-1 w-max rounded-sm border-r border-(--scr) text-left text-[11px] leading-5 truncate cursor-pointer"
                     wf-class="{{s.cls}}"
                     value=""
@@ -676,7 +739,7 @@
                   <i class="nf nf-fa-link" aria-hidden="true"></i
                   ><span>Pattern</span>
                 </button>
-                <div class="ml-auto flex flex-wrap items-center gap-x-3 pr-1.5">
+                <div class="ml-auto flex flex-wrap items-center gap-x-1 pr-1.5">
                   <button
                     title="Color notes by what they are to the chord: root, third, fifth, seventh, passing, or rubbing against it"
                     wf-onclick="post('app.toggleRoles')"
@@ -697,6 +760,17 @@
                     ><span>Chords</span>
                   </button>
                   <button
+                    title="Write more voices against a melody, by the rules of counterpoint"
+                    aria-label="Counterpoint"
+                    wf-onclick="post('app.toggleCounterpoint')"
+                    class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-counterpoint"
+                    wf-class="{{state.app.v.counterBtn}}"
+                    value=""
+                  >
+                    <i class="nf nf-fa-random" aria-hidden="true"></i
+                    ><span class="hidden min-[1600px]:inline">Counterpoint</span>
+                  </button>
+                  <button
                     title="Show the notes as a written score"
                     wf-onclick="post('app.toggleScore')"
                     class="h-8 rounded px-2.5 flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteTools-score"
@@ -715,9 +789,10 @@
                       class="accent-(--ivory)"
                       value="on"
                     />Scale only</label
-                  ><label class="flex items-center gap-1.5 NoteTools-snap"
-                    ><span class="text-(--dim)">Snap</span
+                  ><label class="flex items-center gap-1.5 NoteTools-snap" title="Snap"
+                    ><span class="text-(--dim) hidden min-[1440px]:inline">Snap</span
                     ><select
+                      aria-label="Snap"
                       wf-value="state.app.snap"
                       class="h-8 px-1 rounded bg-(--scr2) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
                       value="1/4"
@@ -864,7 +939,8 @@
                     <button
                       wf-map="s of state.app.v.rollSections"
                       wf-title="s.name"
-                      wf-onclick="post('app.pickSection', s.id)"
+                      wf-onclick="post('app.pickSection', s.id, event.ctrlKey || event.metaKey || event.shiftKey)"
+                      wf-ondblclick="event.ctrlKey || event.metaKey || event.shiftKey || post('app.selectSection', s.id)"
                       class="absolute inset-y-0.5 ml-px px-1.5 w-max rounded-sm text-left text-xs leading-4 font-semibold truncate cursor-pointer"
                       wf-class="{{s.cls}}"
                       value=""
@@ -1018,6 +1094,358 @@
                 class="relative aspect-video rounded-md overflow-hidden bg-(--scr)"
               ></div>
             </div>
+            <section
+              wf-if="state.app.v.sectionEdit"
+              aria-label="Picked section"
+              class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-2.5 SectionEdit"
+            >
+              <div>
+                <input
+                  wf-if="state.app.v.section"
+                  aria-label="Section name"
+                  title="Rename this section"
+                  wf-value="state.app.sectionName"
+                  wf-onkeydown="event.key === 'Enter' &amp;&amp; event.target.blur()"
+                  wf-onblur="post('app.renameSection')"
+                  class="w-full -ml-1 px-1 rounded bg-transparent hover:bg-(--key) focus:bg-white text-lg font-semibold leading-tight SectionEdit-name"
+                  value=""
+                />
+                <h2
+                  wf-if="!state.app.v.section"
+                  class="text-lg font-semibold leading-tight truncate max-w-full SectionEdit-title"
+                >
+                  {{state.app.v.sectionCount}}
+                </h2>
+                <p class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 SectionEdit-info">
+                  {{state.app.v.sectionInfo}}
+                </p>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button
+                  wf-if="state.app.v.section"
+                  title="Play this section over and over"
+                  wf-onclick="post('app.loopSection')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-loop"
+                  value=""
+                >
+                  <i class="nf nf-fa-repeat w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Loop it</span>
+                </button>
+                <button
+                  wf-if="state.app.v.section"
+                  title="Copies everything in it, on every track, still linked"
+                  wf-onclick="post('app.copySection')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-copy"
+                  value=""
+                >
+                  <i class="nf nf-fa-copy w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Copy it</span>
+                </button>
+                <button
+                  wf-if="state.app.v.section"
+                  title="Selects what this track plays in it (double-click the label)"
+                  wf-onclick="post('app.selectSection', state.app.sectionId)"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-select"
+                  value=""
+                >
+                  <i class="nf nf-fa-mouse_pointer w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Select its notes</span>
+                </button>
+                <button
+                  title="One section comes as a WAV, several as a ZIP. The Song menu has MP3 and OGG"
+                  wf-onclick="post('app.exportAs','wav','sections')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-export"
+                  value=""
+                >
+                  <i class="nf nf-fa-download w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Export as WAV</span>
+                </button>
+                <button
+                  title="Takes the label off. Every note stays where it is"
+                  wf-onclick="post('app.removeSection')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-removeLabel"
+                  value=""
+                >
+                  <i class="nf nf-fa-tag w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">{{state.app.v.sectionLabels}}</span>
+                </button>
+                <button
+                  title="Deletes everything that starts in it, on every track (Delete key, with no notes selected)"
+                  wf-onclick="post('app.deleteSection')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-delete"
+                  value=""
+                >
+                  <i class="nf nf-fa-trash w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">{{state.app.v.sectionDelete}}</span>
+                </button>
+              </div>
+            </section>
+            <section
+              wf-if="state.app.v.counter"
+              aria-label="Counterpoint"
+              class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-3 Counterpoint"
+            >
+              <div class="flex items-start gap-2">
+                <div class="flex-1 min-w-0">
+                  <h2 class="text-lg font-semibold leading-tight">Counterpoint</h2>
+                  <p
+                    class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 Counterpoint-melody"
+                  >
+                    {{state.app.v.cpCantus}}
+                  </p>
+                </div>
+                <button
+                  aria-label="Close Counterpoint"
+                  title="Close"
+                  wf-onclick="post('app.toggleCounterpoint',false)"
+                  class="size-8 -mr-1 rounded shrink-0 hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-close"
+                  value=""
+                >
+                  <i class="nf nf-fa-times" aria-hidden="true"></i>
+                </button>
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Your melody</span
+                  ><select
+                    aria-label="Your melody"
+                    wf-value="state.app.cp.cantus"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-cantus"
+                    value="selection"
+                  >
+                    <option value="selection" selected="">Selected notes</option>
+                    <option value="track">This track</option>
+                    <option value="random">Make one up</option>
+                  </select></label
+                >
+                <div wf-if="state.app.cp.cantus === 'random'" class="flex flex-col">
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Its length</span
+                  ><select
+                    aria-label="Its length"
+                    wf-value="state.app.cp.length"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-length"
+                    value="10"
+                  >
+                    <option value="8">8 notes</option>
+                    <option value="10" selected="">10 notes</option>
+                    <option value="12">12 notes</option>
+                    <option value="16">16 notes</option>
+                  </select></label
+                >
+                </div>
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Species</span
+                  ><select
+                    aria-label="Species"
+                    wf-value="state.app.cp.species"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-species"
+                    value="1"
+                  >
+                    <option value="1" selected="">1st: note against note</option>
+                    <option value="2">2nd: two against one</option>
+                    <option value="3">3rd: four against one</option>
+                    <option value="4">4th: suspensions</option>
+                    <option value="5">5th: florid</option>
+                    <option value="free">Free counterpoint</option>
+                  </select></label
+                >
+                <p
+                  class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Counterpoint-about"
+                >
+                  {{state.app.v.cpAbout}}
+                </p>
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Voices</span
+                  ><select
+                    aria-label="Voices"
+                    wf-value="state.app.cp.voices"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-voices"
+                    value="2"
+                  >
+                    <option value="2" selected="">2, with yours</option>
+                    <option value="3">3, with yours</option>
+                    <option value="4">4, with yours</option>
+                  </select></label
+                >
+                <div wf-if="!state.app.v.cpMany" class="flex flex-col">
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Yours is</span
+                  ><select
+                    aria-label="Yours is"
+                    wf-value="state.app.cp.place"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-place"
+                    value="low"
+                  >
+                    <option value="low" selected="">the lower one</option>
+                    <option value="high">the higher one</option>
+                  </select></label
+                >
+                </div>
+                <div wf-if="state.app.v.cpMany" class="flex flex-col">
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Yours is</span
+                  ><select
+                    aria-label="Yours is"
+                    wf-value="state.app.cp.place"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-place"
+                    value="low"
+                  >
+                    <option value="low" selected="">the lowest</option>
+                    <option value="middle">in the middle</option>
+                    <option value="high">the highest</option>
+                  </select></label
+                >
+                </div>
+              </div>
+              <div class="flex flex-col gap-1.5 pt-3 border-t border-[#a9ada6]">
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Mode</span
+                  ><select
+                    aria-label="Mode"
+                    wf-value="state.app.cp.mode"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-mode"
+                    value=""
+                  >
+                    <option value="" selected="">The song’s key</option>
+                    <option value="dorian">Dorian</option>
+                    <option value="phrygian">Phrygian</option>
+                    <option value="lydian">Lydian</option>
+                    <option value="mixolydian">Mixolydian</option>
+                    <option value="minor">Aeolian (minor)</option>
+                    <option value="major">Ionian (major)</option>
+                    <option value="harmonic minor">Harmonic minor</option>
+                  </select></label
+                >
+                <div class="flex items-center gap-2">
+                  <span class="w-20 shrink-0 text-(--mute)">New voices</span>
+                  <select
+                    aria-label="Lowest note of the new voices"
+                    wf-value="state.app.cp.lo"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-lo"
+                    value=""
+                  >
+                    <option value="" selected="">lowest</option>
+                    <option value="36">from C2</option>
+                    <option value="43">from G2</option>
+                    <option value="48">from C3</option>
+                    <option value="55">from G3</option>
+                    <option value="60">from C4</option>
+                    <option value="67">from G4</option>
+                    <option value="72">from C5</option>
+                    <option value="79">from G5</option>
+                  </select>
+                  <select
+                    aria-label="Highest note of the new voices"
+                    wf-value="state.app.cp.hi"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-hi"
+                    value=""
+                  >
+                    <option value="" selected="">highest</option>
+                    <option value="43">to G2</option>
+                    <option value="48">to C3</option>
+                    <option value="55">to G3</option>
+                    <option value="60">to C4</option>
+                    <option value="67">to G4</option>
+                    <option value="72">to C5</option>
+                    <option value="79">to G5</option>
+                    <option value="84">to C6</option>
+                  </select>
+                </div>
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Rules</span
+                  ><select
+                    aria-label="Rules"
+                    wf-value="state.app.cp.strict"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-strict"
+                    value="classical"
+                  >
+                    <option value="classical" selected="">Classical</option>
+                    <option value="relaxed">Relaxed</option>
+                  </select></label
+                >
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Dissonance</span
+                  ><select
+                    aria-label="Dissonance"
+                    wf-value="state.app.cp.dissonance"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-dissonance"
+                    value="species"
+                  >
+                    <option value="species" selected="">By species</option>
+                    <option value="none">None at all</option>
+                    <option value="loose">Freer</option>
+                  </select></label
+                >
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Put it on</span
+                  ><select
+                    aria-label="Put it on"
+                    wf-value="state.app.cp.to"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-to"
+                    value="tracks"
+                  >
+                    <option value="tracks" selected="">New tracks</option>
+                    <option value="linked">Linked to mine</option>
+                  </select></label
+                >
+                <label
+                  class="flex items-center gap-2 cursor-pointer h-7 Counterpoint-parallels"
+                  ><input
+                    type="checkbox"
+                    wf-checked="state.app.cp.parallels"
+                    class="accent-(--ink)"
+                    value="on"
+                  />Avoid parallel fifths and octaves</label
+                >
+              </div>
+              <button
+                wf-onclick="post('app.writeCounterpoint')"
+                wf-disabled="!state.app.v.cpReady"
+                class="w-full h-9 rounded px-3 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-write"
+                wf-class="{{state.app.v.cpBtn}}"
+                value=""
+              >
+                <span class="block max-w-full truncate"
+                  >{{state.app.v.cpBtnText}}</span
+                >
+              </button>
+              <div
+                wf-if="state.app.v.cpDone"
+                class="flex flex-col gap-2 Counterpoint-result"
+              >
+                <p class="max-h-25 overflow-hidden line-clamp-5">
+                  <i
+                    class="nf"
+                    wf-class="{{state.app.v.cpKept ? 'nf-fa-check' : 'nf-fa-info_circle'}}"
+                    aria-hidden="true"
+                  ></i>
+                  {{state.app.v.cpResult}}
+                </p>
+                <button
+                  wf-onclick="post('app.writeCounterpoint',true)"
+                  wf-disabled="state.app.cpBusy"
+                  title="Takes the place of the last one, with the settings as they are now"
+                  class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-again"
+                  value=""
+                >
+                  <i class="nf nf-fa-refresh" aria-hidden="true"></i>Replace with
+                  another
+                </button>
+              </div>
+            </section>
             <section
               wf-if="state.app.v.harmony"
               aria-label="Chords"
@@ -1255,6 +1683,94 @@
                   >
                 </div>
               </div>
+              <div
+                wf-if="state.app.v.picked"
+                class="grid grid-cols-2 gap-2 NoteActions"
+              >
+                <button
+                  title="Cut (Ctrl+X)"
+                  wf-onclick="post('app.cut')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-cut"
+                  value=""
+                >
+                  <i class="nf nf-fa-scissors w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Cut</span>
+                </button>
+                <button
+                  title="Copy (Ctrl+C)"
+                  wf-onclick="post('app.copy')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-copy"
+                  value=""
+                >
+                  <i class="nf nf-fa-copy w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Copy</span>
+                </button>
+                <button
+                  title="Repeats them right after themselves (Ctrl+D)"
+                  wf-onclick="post('app.duplicate')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-duplicate"
+                  value=""
+                >
+                  <i class="nf nf-fa-clone w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Duplicate</span>
+                </button>
+                <button
+                  title="Play these bars over and over"
+                  wf-onclick="post('app.loopSelection')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-loop"
+                  value=""
+                >
+                  <i class="nf nf-fa-repeat w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Loop</span>
+                </button>
+                <button
+                  title="Play them backwards"
+                  wf-onclick="post('app.reverse')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-reverse"
+                  value=""
+                >
+                  <i class="nf nf-fa-exchange w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Reverse</span>
+                </button>
+                <button
+                  title="Make them a pattern, so copies stay linked (Ctrl+G)"
+                  wf-onclick="post('app.pattern')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-pattern"
+                  value=""
+                >
+                  <i class="nf nf-fa-link w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Pattern</span>
+                </button>
+                <button
+                  wf-if="state.app.v.synth"
+                  title="Turns the arpeggiator on or off for them"
+                  wf-onclick="post('app.arpeggiate')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-arpeggiate"
+                  value=""
+                >
+                  <i class="nf nf-fa-signal w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Arpeggiate</span>
+                </button>
+                <button
+                  wf-if="state.app.v.synth"
+                  title="Write more voices against them"
+                  wf-onclick="post('app.toggleCounterpoint',true)"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-counterpoint"
+                  value=""
+                >
+                  <i class="nf nf-fa-random w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Write counterpoint</span>
+                </button>
+                <button
+                  title="Delete key"
+                  wf-onclick="post('app.remove')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-delete"
+                  value=""
+                >
+                  <i class="nf nf-fa-trash w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Delete notes</span>
+                </button>
+              </div>
               <div wf-if="state.app.v.movable" class="Move">
                 <h3 class="font-medium mb-1.5">Move in time</h3>
                 <div class="flex gap-1.5">
@@ -1382,7 +1898,70 @@
                     class="accent-(--ink) shrink-0"
                     value="on"
                   />Listen to it for chords</label
-                ><button
+                >
+                <div class="grid grid-cols-2 gap-2 TrackActions">
+                <button
+                  title="Silence this track"
+                  wf-onclick="post('app.toggleMute',state.app.trackId)"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-mute"
+                  wf-class="{{state.app.v.track?.mute ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
+                  value=""
+                >
+                  <i class="nf nf-fa-volume_off w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Mute</span>
+                </button>
+                <button
+                  title="Hear only this track"
+                  wf-onclick="post('app.toggleSolo',state.app.trackId)"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-solo"
+                  wf-class="{{state.app.v.track?.solo ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
+                  value=""
+                >
+                  <i class="nf nf-fa-headphones w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Solo</span>
+                </button>
+                <button
+                  wf-if="state.app.v.track?.notes?.length"
+                  title="Ctrl+A"
+                  wf-onclick="post('app.selectAll')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-selectAll"
+                  value=""
+                >
+                  <i class="nf nf-fa-mouse_pointer w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Select all its notes</span>
+                </button>
+                <button
+                  wf-if="state.app.v.canPaste"
+                  title="Ctrl+V"
+                  wf-onclick="post('app.paste')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-paste"
+                  value=""
+                >
+                  <i class="nf nf-fa-paste w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Paste at playhead</span>
+                </button>
+                <button
+                  wf-if="state.app.v.plays"
+                  title="Pick another instrument"
+                  wf-onclick="event.stopPropagation(), post('app.toggleSounds')"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-sound"
+                  value=""
+                >
+                  <i class="nf nf-fa-music w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Change sound</span>
+                </button>
+                <button
+                  wf-if="state.app.v.track?.clips"
+                  title="Puts it at the playhead"
+                  wf-onclick="post('app.importMedia',state.app.trackId)"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-file"
+                  value=""
+                >
+                  <i class="nf nf-fa-folder_open w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Add a file</span>
+                </button>
+                </div>
+                <button
                   wf-onclick="post('app.removeTrack')"
                   class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) hover:bg-(--key) -mx-0 Selection-removeTrack"
                   value=""
@@ -2098,8 +2677,8 @@
         >
           <h2 class="text-lg font-semibold mb-1">What should be exported?</h2>
           <p class="text-sm text-(--dim) mb-4">
-            This song has labeled sections. Export it whole, or each section as
-            its own file, all in one ZIP.
+            This song has labeled sections. Tick the ones you want: one comes as
+            its own file, several as a ZIP. With none ticked, you get them all.
           </p>
           <div class="flex flex-col gap-2">
             <button
@@ -2109,13 +2688,37 @@
             >
               <i class="nf nf-fa-music w-5" aria-hidden="true"></i> The whole
               song</button
-            ><button
+            >
+            <div
+              class="mt-2 max-h-48 overflow-y-auto rounded border border-(--line) p-1 flex flex-col ExportChoice-list"
+            >
+              <label
+                wf-map="s of state.app.v.sections"
+                class="shrink-0 h-8 px-2 rounded flex items-center gap-2.5 cursor-pointer hover:bg-(--line) ExportChoice-section"
+              >
+                <input
+                  type="checkbox"
+                  wf-checked="s.on"
+                  wf-onchange="post('app.pickSection', s.id, true)"
+                  class="size-4 shrink-0 accent-(--yel) cursor-pointer"
+                  value=""
+                />
+                <span class="min-w-0 max-w-80 truncate">{{s.name}}</span>
+              </label>
+            </div>
+            <button
               wf-onclick="post('app.exportAs', state.app.exportAsk, 'sections')"
-              class="h-10 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ExportChoice-sections"
+              class="h-10 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) text-left flex items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ExportChoice-sections"
               value=""
             >
-              <i class="nf nf-fa-file_zip_o w-5" aria-hidden="true"></i> Only
-              the labeled sections (ZIP)</button
+              <i
+                class="nf w-5 shrink-0 mr-1"
+                wf-class="{{state.app.v.exportIcon}}"
+                aria-hidden="true"
+              ></i>
+              <span class="min-w-0 max-w-80 truncate"
+                >{{state.app.v.exportPicked}}</span
+              ></button
             ><button
               wf-onclick="post('app.cancelExport')"
               class="h-9 px-3 self-end rounded text-(--dim) hover:text-white cursor-pointer ExportChoice-cancel"

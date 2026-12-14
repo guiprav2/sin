@@ -1,5 +1,12 @@
 {
   "nerdfonts": true,
   "tailwind": true,
-  "betterscroll": true
+  "betterscroll": true,
+  "nativeExport": {
+    "target": "linux-x64",
+    "initialPage": "app.html",
+    "width": 1400,
+    "height": 900,
+    "rememberDimensions": true
+  }
 }

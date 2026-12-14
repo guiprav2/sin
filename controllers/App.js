@@ -1,15 +1,17 @@
 import * as G from '../lib/patterns.js';
 import * as M from '../lib/music.js';
 import * as Media from '../lib/media.js';
-import { Engine, WAVE_NAMES } from '../lib/engine.js';
+import { Engine, SETTLE, WAVE_NAMES } from '../lib/engine.js';
 import { encode, FORMATS } from '../lib/encode.js';
 import * as Bridge from '../lib/bridge.js';
+import * as MidiOut from '../lib/midi-out.js';
 import { harness } from '../lib/harness.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
 import { Tips, bem, touched } from '../lib/tips.js';
 import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, roles, rootName, same, timeline, toneNames, tones } from '../lib/harmony.js';
 import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
+import * as Counterpoint from '../lib/counterpoint.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 import { OFF, store, touring } from '../lib/tour/mode.js';
@@ -109,16 +111,22 @@ export default class App {
   state = {
     song: null, trackId: 0, tool: 'select', snap: '1/8', scaleOnly: true, stayInKey: true,
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
-    sectionId: 0, sectionName: '', exportAsk: '', progress: null,
+    sectionIds: [], sectionId: 0, sectionName: '', // The picked sections; sectionId is the one picked, if it's only one
+    exportAsk: '', progress: null,
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
+    bridge: null, // On a deployed Sin, whether it's connected to a bridge on the visitor's computer: off, looking or connected
     tour: null, // The tour's bar, on app.html?tour=… (see lib/tour/player.js)
+    // The Counterpoint panel: its settings, as its fields hold them, and what it wrote last
+    counter: false, cpBusy: false,
+    cp: { cantus: 'selection', length: '10', species: '1', voices: '2', place: 'low', mode: '', lo: '', hi: '', strict: 'classical', dissonance: 'species', parallels: true, to: 'tracks' },
     harmony: false, chordSel: null, chordRoot: '0', chordKind: '', next: { at: 0, len: 'bar', style: 'plain', track: 0 },
   };
 
   sel = new Set(); // Selected note ids
   focus = null; // The pattern copy being worked on: { g, c }
   clipId = null;
+  written = null; // The last counterpoint: { cantus: note ids, tracks: track ids, seed, broken, ... }
   picked = null; // The idea being tried out in the Chords panel: { root, kind }
   clipboard = null;
   pos = 0; // Playhead, in ticks
@@ -281,10 +289,12 @@ export default class App {
     this.refreshArrangement(v, all, color);
     this.refreshInspector(v, chosen, all, focused);
     this.refreshHarmony(v);
+    this.refreshCounterpoint(v);
     this.refreshRack(v);
     this.refreshSounds(v);
     this.loadSounds();
     this.engine?.sync(song);
+    MidiOut.sync(song);
     this.paint();
   }
 
@@ -398,7 +408,7 @@ export default class App {
       let a = Math.max(s.a, view0), b = Math.min(s.b, stop), next = Math.min(stop, ...secs.slice(i + 1).map(n => n.a).filter(u => u > s.a));
       return this.vm('rsec' + s.id, {
       id: s.id, name: s.name,
-      cls: `${bem('PianoRoll-section', { s: s.name })} left-[${x(a)}] min-w-[calc(${w(b - a)}-2px)] max-w-[calc(${w(Math.max(b, next) - a)}-2px)] ${s.id === state.sectionId ? 'bg-(--yel) text-(--ink)' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
+      cls: `${bem('PianoRoll-section', { s: s.name })} left-[${x(a)}] min-w-[calc(${w(b - a)}-2px)] max-w-[calc(${w(Math.max(b, next) - a)}-2px)] ${state.sectionIds.includes(s.id) ? 'bg-(--yel) text-(--ink)' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
       });
     });
   }
@@ -436,14 +446,21 @@ export default class App {
     v.window = `left-[${x(this.view0)}] w-[${x(this.viewLen)}]`;
     let { on, a, b } = song.loop;
     v.arrLoop = on ? `left-[${x(a)}] w-[${x(b - a)}]` : '';
-    let sections = [...(song.sections || [])].sort((p, q) => p.a - q.a), picked = sections.find(s => s.id === state.sectionId);
-    if (!picked) state.sectionId = 0;
-    v.section = !!picked;
+    let sections = [...(song.sections || [])].sort((p, q) => p.a - q.a), picked = this.pickedSections();
+    if (picked.length !== state.sectionIds.length) this.setPicked(picked.map(s => s.id));
+    v.section = picked.length === 1;
+    v.sectionEdit = picked.length > 0;
+    v.sectionInfo = picked.length === 1 ? `Section, ${Math.floor(picked[0].a / this.bar) + 1 >= Math.ceil(picked[0].b / this.bar) ? `bar ${Math.floor(picked[0].a / this.bar) + 1}` : `bars ${Math.floor(picked[0].a / this.bar) + 1} to ${Math.ceil(picked[0].b / this.bar)}`}, on every track.` : picked.map(s => s.name).join(', ');
+    v.sectionLabels = picked.length > 1 ? 'Remove labels, keep music' : 'Remove label, keep music';
+    v.sectionDelete = picked.length > 1 ? 'Delete sections and music' : 'Delete section and music';
+    v.sectionCount = picked.length > 1 ? `${picked.length} sections picked` : '';
+    v.exportPicked = picked.length === 1 ? `Only “${picked[0].name}”` : picked.length ? `The ${picked.length} ticked sections (ZIP)` : sections.length === 1 ? 'Every section (ZIP)' : `All ${sections.length} sections (ZIP)`;
+    v.exportIcon = picked.length === 1 ? 'nf-fa-file_audio_o' : 'nf-fa-file_zip_o';
     // A label may stretch past its section, up to where the next one starts.
     let room = (s, i, stop) => Math.max(s.b, Math.min(stop, ...sections.slice(i + 1).map(n => n.a).filter(u => u > s.a))) - s.a;
     v.sections = sections.map((s, i) => this.vm('sec' + s.id, {
-      id: s.id, name: s.name,
-      cls: `${bem('Sections-item', { s: s.name })} left-[${x(s.a)}] min-w-[${x(s.b - s.a)}] max-w-[${x(room(s, i, this.arrLen))}] ${s.id === state.sectionId ? 'bg-(--yel) text-(--ink) z-10' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
+      id: s.id, name: s.name, on: state.sectionIds.includes(s.id),
+      cls: `${bem('Sections-item', { s: s.name })} left-[${x(s.a)}] min-w-[${x(s.b - s.a)}] max-w-[${x(room(s, i, this.arrLen))}] ${state.sectionIds.includes(s.id) ? 'bg-(--yel) text-(--ink) z-10' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
     }));
 
     v.tracks = song.tracks.map(t => {
@@ -484,6 +501,7 @@ export default class App {
     v.track = track;
     v.editable = !v.movable && !!track;
     v.countsForChords = !track?.offChords;
+    v.canPaste = !!this.clipboard && !!track?.notes;
     if (chosen.length) {
       let first = Math.floor(Math.min(...chosen.map(n => n.s)) / bar) + 1, last = Math.ceil(Math.max(...chosen.map(n => n.s + n.d)) / bar);
       let chord = track.type === 'synth' && outline(chosen.map(n => ({ p: n.p, w: n.d })), song.key);
@@ -583,6 +601,88 @@ export default class App {
     let melody = this.chordTracks.flatMap(t => t.notes.filter(n => n.s < end && n.s + n.d > at).map(n => ({ p: n.p, w: Math.min(n.s + n.d, end) - Math.max(n.s, at) })));
     let rich = this.chords.filter(c => /7/.test(c.kind)).length >= Math.max(1, this.chords.length * 0.4);
     return suggest({ key: song.key, prev, sevenths: rich, melody });
+  }
+
+  /* Counterpoint */
+
+  // The melody to write against, as the panel means it: { track, notes }, or null.
+  cantusFor(source) {
+    let { song, track, written } = this, of = ids => { let t = song.tracks.find(t => t.type === 'synth' && t.notes.some(n => ids.has(n.id))); return t && { track: t, notes: t.notes.filter(n => ids.has(n.id)) }; };
+    if (source === 'track') {
+      if (track?.type !== 'synth') return null;
+      let { on, a, b } = song.loop, inside = on && b > a ? track.notes.filter(n => n.s >= a && n.s < b) : [];
+      return { track, notes: inside.length ? inside : track.notes };
+    }
+    let picked = of(this.sel);
+    if (picked?.notes.length >= 3) return picked;
+    return (written && of(new Set(written.cantus))) || picked || null;
+  }
+
+  // Writes voices against a melody, each on a track of its own (see lib/counterpoint.js).
+  // o: { cantus: { track, notes } or null for a new one, length, at, species, voices, place, mode, lo, hi, strict, parallels, dissonance, linked, seed }
+  counterpoint(o) {
+    let { song } = this, key = o.mode ? { ...song.key, mode: o.mode } : song.key, { cantus } = o, seed = o.seed ?? 0, name = base => { let names = song.tracks.map(t => t.name), i = 2, x = base; while (names.includes(x)) x = `${base} ${i++}`; return x; };
+    let like = t => { let x = t?.type === 'synth' ? { synth: t.synth, inst: t.inst, vol: t.vol, dly: t.dly, rev: t.rev, mono: t.mono, glide: t.glide } : {}; return structuredClone(Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))); };
+    let made = [], put = (t, notes) => notes.map(n => G.add(song, t, n).id), label = (f, text) => { let P = song.patterns.find(P => P.id === f.g); P.name = G.uniqueName({ patterns: song.patterns.filter(x => x !== P) }, text); return f; };
+    let draft = cantus ? { notes: Counterpoint.melody(cantus.notes) } : { notes: Counterpoint.cantusFirmus({ key, length: o.length || 10, each: this.bar, at: o.at || 0, seed: o.cantusSeed ?? Math.floor(Math.random() * 1e6), center: { low: 54, middle: 62, high: 69 }[o.place] ?? 54 }) };
+    let { voices, broken } = Counterpoint.write({ ...o, cantus: draft.notes, key, at: o.place, seed });
+    if (!cantus) {
+      let t = newTrack(song, 'synth', name('Cantus'), like(this.track)), ids = put(t, draft.notes.map(n => ({ ...n, v: 78 })));
+      label(G.pattern(song, new Set(ids)), 'Cantus firmus');
+      cantus = { track: t, notes: t.notes };
+    }
+    let ids = cantus.notes.map(n => n.id), vel = Math.round(cantus.notes.reduce((t, n) => t + n.v, 0) / ids.length), ordinal = { 1: '1st species', 2: '2nd species', 3: '3rd species', 4: '4th species', 5: '5th species', free: 'free' };
+    // Linked: the voices come along wherever the cantus's pattern is played, and note against note they follow its rhythm too
+    let home = null;
+    if (o.linked) {
+      home = G.copies(song).find(c => !c.shape && c.notes.length === ids.length && c.notes.every(n => ids.includes(n.id)));
+      if (!home) { let f = label(G.pattern(song, new Set(ids)), 'Cantus'); home = G.copies(song, f.g).find(c => c.c === f.c); }
+    }
+    let spots = home ? G.copies(song, home.g).filter(c => c.c !== home.c && !c.cropped && (!c.shape || !(c.shape.rev || c.shape.steps || c.shape.inv || c.shape.only || c.shape.fit || c.shape.voice || (c.shape.rate || 1) !== 1))) : [];
+    let tune = home && home.notes.reduce((a, b) => (b.s < a.s ? b : a));
+    for (let v of voices.filter(v => !v.cantus)) {
+      let t = newTrack(song, 'synth', name('Counterpoint'), like(cantus.track)), f, whole = home && v.notes.length === ids.length && v.notes.every((n, i) => Math.abs(n.s - draft.notes[i].s) < 0.01);
+      if (whole) {
+        f = G.placeCopy(song, home, t, home.s, { only: 'rhythm' });
+        let V = G.shapeOf(song, f.g, f.c);
+        V.own.p = Object.fromEntries(home.notes.map(n => [n.m.find(m => m.g === home.g && m.c === home.c).k, v.notes.find(x => Math.abs(x.s - n.s) < 0.01).p]));
+        // Made afresh from its pitches: otherwise the old ones would count as edits
+        t.notes = t.notes.filter(n => !n.m.some(m => m.g === f.g && m.c === f.c));
+        V.made = [];
+        G.sync(song);
+      } else f = label(G.pattern(song, new Set(put(t, v.notes.map(n => ({ ...n, v: Math.max(20, vel - 6) }))))), `Counterpoint, ${ordinal[v.species]}`);
+      let mine = G.copies(song, f.g).find(c => c.c === f.c);
+      for (let c of spots) {
+        let first = c.notes.reduce((a, b) => (b.s < a.s ? b : a)), semis = first.p - tune.p;
+        G.placeCopy(song, f, t, c.s + mine.s - home.s, semis ? { semis } : undefined);
+      }
+      made.push(t);
+    }
+    this.written = { cantus: ids, tracks: made.map(t => t.id), seed, broken, species: o.species, voices: voices.length, places: spots.length + 1 };
+    return { tracks: made, cantus, voices, broken };
+  }
+
+  refreshCounterpoint(v) {
+    let { state, song, written } = this, { cp } = state;
+    v.counter = state.counter;
+    v.counterBtn = state.counter ? 'bg-(--ivory) text-(--ink) font-semibold' : 'text-(--ivory) hover:bg-(--line)';
+    if (!state.counter) return;
+    let from = cp.cantus === 'random' ? null : this.cantusFor(cp.cantus), n = from ? Counterpoint.melody(from.notes).length : 0, place = u => Math.floor(u / this.bar) + 1;
+    v.cpReady = !state.cpBusy && (cp.cantus === 'random' || n >= 3);
+    v.cpCantus = cp.cantus === 'random' ? `Sin makes up a melody in ${cp.mode ? `${song.key.root} ${cp.mode}` : 'the key'}, one note to a bar, at the playhead.`
+      : n >= 3 ? `${plural(n, 'note')} on ${from.track.name}, from bar ${place(Math.min(...from.notes.map(x => x.s)))}.` : cp.cantus === 'track' ? 'This track needs three notes or more. Draw a melody, or pick another track.' : 'Select three notes or more: your melody, the cantus firmus.';
+    v.cpAbout = { 1: 'One note against each of yours, all of them sweet together.', 2: 'Two notes to each of yours. The second may pass through a dissonance.', 3: 'Four notes to each of yours, running past dissonances by step.', 4: 'Held over the beat, so it rubs against your next note and then gives way.', 5: 'All of the others mixed: the most like a real melody.', free: 'Every new voice has a rhythm of its own, and they take turns.' }[cp.species];
+    v.cpMany = cp.voices !== '2';
+    v.cpBtn = v.cpReady ? 'bg-(--ink) text-white hover:bg-black cursor-pointer' : 'bg-[#b9bdb6] text-(--mute)';
+    v.cpBtnText = state.cpBusy ? 'Writing…' : 'Write it';
+    let made = written && written.tracks.some(id => song.tracks.some(t => t.id === id));
+    v.cpDone = !!made;
+    if (made) {
+      let count = new Map();
+      for (let b of written.broken) count.set(b.text, [...(count.get(b.text) || []), place(b.at)]);
+      v.cpKept = !written.broken.length;
+      v.cpResult = v.cpKept ? 'Every rule kept.' : `Sin couldn’t avoid ${[...count].map(([text, bars]) => `${text} (bar ${[...new Set(bars)].slice(0, 4).join(', ')})`).join('; ')}.`;
+    }
   }
 
   refreshHarmony(v) {
@@ -823,12 +923,18 @@ export default class App {
   }
 
   // Cheap per-frame updates that don't need a render: playheads, clock, video.
+  // Playheads use transform (not left): Nasty treats left as layout and rebuilds
+  // the scroll scene every frame; transform stays live-paint chrome.
   paint() {
     let el = id => document.getElementById(id), u = this.pos, b = this.bar;
     let place = (id, x) => {
       let e = el(id);
       if (!e) return;
-      e.style.left = pct(x);
+      // translateX(%) is of the element itself (w-px), so use host width in px.
+      let host = e.offsetParent || e.parentElement;
+      let w = host?.clientWidth || 0;
+      if (e.style.left) e.style.left = '';
+      e.style.transform = `translateX(${(x * w).toFixed(2)}px)`;
       e.style.visibility = x < 0 || x > 1 ? 'hidden' : 'visible';
     };
     place('rollhead', (u - this.view0) / this.viewLen);
@@ -862,7 +968,13 @@ export default class App {
 
   audio() {
     if (!this.engine) {
-      this.engine = new Engine(new AudioContext());
+      // Prefer the context warmed at native boot (see nasty/main.js) so the
+      // output sink is already open before the first play under heavy layout.
+      let ctx = (typeof globalThis !== 'undefined' && globalThis.__wfAudioContext)
+        || (typeof window !== 'undefined' && window.audioContext)
+        || new AudioContext();
+      this.engine = new Engine(ctx);
+      this.engine.external = MidiOut;
       this.engine.sync(this.song);
     }
     this.engine.ctx.resume();
@@ -917,7 +1029,7 @@ export default class App {
     else if (!this.state.recording && this.pos >= this.end) this.pos = 0;
     this.state.playing = true;
     Bridge.emit('transport', { op: 'play', at: this.pos });
-    this.next = { u: this.pos, t: engine.ctx.currentTime + 0.08 };
+    this.next = { u: this.pos, t: engine.ctx.currentTime + MidiOut.lead(engine.ctx) };
     this.marks = [{ ...this.next, rate: this.rate }];
     this.joinClips(engine, this.next.u, this.next.t);
     this.pump();
@@ -1232,6 +1344,7 @@ export default class App {
     this.pos = 0;
     this.state.view.bar = 0;
     this.state.song = upgrade(song);
+    this.setPicked([]);
     this.forgetChords();
     this.state.trackId = song.tracks[0]?.id;
     this.select([], null);
@@ -1253,7 +1366,8 @@ export default class App {
   async render(only, range = null, progress = () => {}) {
     await this.soundsReady();
     let a = range?.a ?? 0, b = range?.b ?? this.end;
-    let len = (b - a) / this.rate + 2.5;
+    let t0 = SETTLE + 0.05; // The limiter has to settle first (see Engine). That part is cut off at the end.
+    let len = SETTLE + (b - a) / this.rate + 2.5;
     let ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), engine = new Engine(ctx);
     let solo = this.song.tracks.some(t => t.solo);
     engine.sync(this.song);
@@ -1262,14 +1376,16 @@ export default class App {
       gain.cancelScheduledValues(0);
       gain.value = silent ? 0 : t.vol ** 2 * 1.4;
     }
-    if (a > 0) this.joinClips(engine, a, 0.05);
+    if (a > 0) this.joinClips(engine, a, t0);
     // Notes are added a second at a time: having them all waiting from the start makes long songs very slow to render.
-    let step = r => this.schedule(engine, a + r * this.rate, Math.min(b, a + (r + 1) * this.rate), 0.05 + r);
+    let step = r => this.schedule(engine, a + r * this.rate, Math.min(b, a + (r + 1) * this.rate), t0 + r);
     if (ctx.suspend) {
       step(0);
       for (let r = 1; r < len; r++) ctx.suspend(r - 0.5).then(() => { step(r); progress(r / len); return ctx.resume(); });
-    } else this.schedule(engine, a, b, 0.05);
-    let out = await ctx.startRendering();
+    } else this.schedule(engine, a, b, t0);
+    let full = await ctx.startRendering(), skip = Math.round(SETTLE * full.sampleRate);
+    let out = new AudioBuffer({ numberOfChannels: 2, length: full.length - skip, sampleRate: full.sampleRate });
+    for (let ch = 0; ch < 2; ch++) out.copyToChannel(full.getChannelData(ch).subarray(skip), ch);
     progress(1);
     return out;
   }
@@ -1302,6 +1418,32 @@ export default class App {
     };
     progress(0, '');
     try { return await work(progress); } finally { this.state.progress = null; d.update(); }
+  }
+
+  // Sections with everything that starts in them, on every track. The space they took stays, so nothing else moves.
+  deleteSections(list) {
+    let { song } = this, count = () => song.tracks.reduce((n, t) => n + (t.notes || []).length + (t.clips || []).length, 0), n = count();
+    for (let s of list) G.removeStretch(song, s.a, s.b);
+    song.sections = song.sections.filter(s => !list.includes(s));
+    this.setPicked(this.state.sectionIds.filter(id => song.sections.some(s => s.id === id)));
+    return n - count();
+  }
+
+  pickedSections() {
+    return (this.song.sections || []).filter(s => this.state.sectionIds.includes(s.id)).sort((x, y) => x.a - y.a);
+  }
+
+  setPicked(ids) {
+    this.state.sectionIds = ids;
+    this.state.sectionId = ids.length === 1 ? ids[0] : 0;
+    this.state.sectionName = this.song.sections.find(s => s.id === this.state.sectionId)?.name || '';
+  }
+
+  // One picked section as its own file. Several, or all of them if none is picked, as a ZIP.
+  async exportPicked(format = 'wav', only = null, progress = () => {}) {
+    let picked = this.pickedSections(), [s] = picked;
+    if (picked.length === 1) return { blob: await this.renderFile(only, format, s, progress), name: `${snake(s.name) || 'section'}.${format}` };
+    return { blob: await this.sectionsZip(format, only, picked.length ? picked : this.song.sections, progress), name: `${this.song.name || 'Song'} sections.zip` };
   }
 
   // Each labeled section as its own audio file, all in one ZIP named after the labels in snake_case.
@@ -1493,6 +1635,8 @@ export default class App {
     let moves = { arrowleft: ['nudge', -1], arrowright: ['nudge', 1], arrowup: ['keysOctave', 1], arrowdown: ['keysOctave', -1] };
     if (moves[k]) return run(...moves[k]);
     let map = { delete: ['remove'], backspace: ['remove'], escape: ['clear'], home: ['toStart'], 1: ['setTool', 'select'], 2: ['setTool', 'draw'], 3: ['setTool', 'erase'] };
+    // Holding Delete down to clear notes mustn't go on to take the picked section too.
+    if (ev.repeat && map[k]?.[0] === 'remove') return;
     if (map[k]) run(...map[k]);
   };
 
@@ -1504,6 +1648,13 @@ export default class App {
   onOutside = ev => {
     if (!this.state.menu || ev.target.closest?.('.menu')) return;
     this.state.menu = '';
+    d.update();
+  };
+
+  onBridge = () => {
+    if (Bridge.status() === 'connected') MidiOut.sync(this.song);
+    else MidiOut.disconnected();
+    this.state.bridge = touring || Bridge.isLocal() ? null : Bridge.status();
     d.update();
   };
 
@@ -1535,8 +1686,10 @@ export default class App {
       if (tl) this.sizes.observe(tl);
       this.refresh();
       this.harness ||= harness(this);
+      Bridge.onMidi(MidiOut.answer);
       if (touring) this.tour.init();
-      else Bridge.start(this.harness);
+      else Bridge.start(this.harness, this.onBridge);
+      this.onBridge();
       if (this.song.tracks.some(t => t.clips?.length)) this.restoreMedia();
     },
 
@@ -1585,6 +1738,14 @@ export default class App {
       this.commit();
     },
 
+    // Loops the bars the selected notes are in, whatever was looping before.
+    loopSelection: () => {
+      let ns = this.track?.notes?.filter(n => this.sel.has(n.id)) || [], b = this.bar;
+      if (!ns.length) return;
+      Object.assign(this.song.loop, { on: true, a: Math.floor(Math.min(...ns.map(n => n.s)) / b) * b, b: Math.ceil(Math.max(...ns.map(n => n.s + n.d)) / b) * b });
+      this.commit();
+    },
+
     /* Song files */
 
     newSong: () => {
@@ -1594,6 +1755,7 @@ export default class App {
       this.state.view.bar = 0;
       this.select([], null);
       this.state.song = blank();
+      this.setPicked([]);
       this.forgetChords();
       this.state.trackId = this.song.tracks[0].id;
       this.frame();
@@ -1616,7 +1778,7 @@ export default class App {
       try { this.openSong(song); } catch (err) { this.say(`${file.name} isn't a Sin song.`); }
     },
 
-    // format: wav, mp3 or ogg. A song with labeled sections asks first whether to export it whole or section by section.
+    // format: wav, mp3 or ogg. A song with labeled sections asks first whether to export it whole or by section, and which ones.
     exportSong: async (format = 'wav') => {
       this.state.menu = '';
       if (touring) return this.say(OFF);
@@ -1624,15 +1786,17 @@ export default class App {
       else await this.actions.exportAs(format, 'whole');
     },
 
-    // which: whole or sections.
+    // which: whole or sections (the picked ones, or all of them if none is picked).
     exportAs: async (format, which) => {
       this.state.exportAsk = '';
       if (touring) return this.say(OFF);
       let { name } = FORMATS[format], sections = which === 'sections';
       try {
-        await this.withProgress(sections ? `Exporting sections as ${name}` : `Exporting as ${name}`, async progress => {
-          if (sections) this.download(await this.sectionsZip(format, null, this.song.sections, progress), `${this.song.name || 'Song'} sections.zip`);
-          else this.download(await this.renderFile(null, format, null, progress), `${this.song.name || 'Song'}.${format}`);
+        await this.withProgress(sections ? `Exporting ${this.state.sectionIds.length === 1 ? 'section' : 'sections'} as ${name}` : `Exporting as ${name}`, async progress => {
+          if (sections) {
+            let { blob, name } = await this.exportPicked(format, null, progress);
+            this.download(blob, name);
+          } else this.download(await this.renderFile(null, format, null, progress), `${this.song.name || 'Song'}.${format}`);
         });
         this.say('Exported. Check your downloads.');
       } catch (err) {
@@ -1640,6 +1804,9 @@ export default class App {
         this.say(`Couldn't export as ${name}. ${err.message}.`);
       }
     },
+
+    // The Bridge menu
+    toggleBridge: () => Bridge.toggle(),
 
     // The tour's bar
     tourGo: () => this.tour.go(),
@@ -1667,16 +1834,28 @@ export default class App {
       requestAnimationFrame(() => document.querySelector('.Sections-name')?.select());
     },
 
-    // 0 picks none.
-    pickSection: id => {
-      let s = this.song.sections.find(x => x.id === id);
-      this.state.sectionId = s?.id || 0;
-      this.state.sectionName = s?.name || '';
+    // 0 picks none. more (Ctrl, Cmd or Shift + click) adds it to the picked ones, or takes it out.
+    pickSection: (id, more = false) => {
+      let s = this.song.sections.find(x => x.id === id), { sectionIds } = this.state;
+      if (more) {
+        if (s) this.setPicked(sectionIds.includes(id) ? sectionIds.filter(x => x !== id) : [...sectionIds, id]);
+        return this.refresh();
+      }
+      this.setPicked(s ? [s.id] : []);
       if (s) {
         this.seek(s.a);
         this.reveal(s.a);
       }
       this.refresh();
+    },
+
+    // Selects what the current track plays in a section: the notes that start in it, as copying a section counts them.
+    selectSection: id => {
+      let s = this.song.sections.find(x => x.id === id), ns = (s && this.track?.notes?.filter(n => n.s >= s.a && n.s < s.b)) || [];
+      if (!s) return;
+      this.select(ns.map(n => n.id), null);
+      this.refresh();
+      if (!ns.length) this.say(`${this.track?.name || 'This track'} has no notes in ${s.name}.`);
     },
 
     renameSection: () => {
@@ -1704,10 +1883,22 @@ export default class App {
       this.say(`Copied ${s.name} to bar ${Math.floor(made.a / this.bar) + 1}. Give it its own chords in the chord row, and the fitted parts follow.`);
     },
 
+    // Only the labels: the music stays.
     removeSection: () => {
-      this.song.sections = this.song.sections.filter(x => x.id !== this.state.sectionId);
-      this.state.sectionId = 0;
+      let picked = this.pickedSections();
+      if (!picked.length) return;
+      this.song.sections = this.song.sections.filter(s => !picked.includes(s));
+      this.setPicked([]);
       this.commit();
+      this.say(`Removed the ${picked.length === 1 ? `label ${picked[0].name}` : `${picked.length} labels`}. The music is still there.`);
+    },
+
+    deleteSection: () => {
+      let picked = this.pickedSections();
+      if (!picked.length) return;
+      this.deleteSections(picked);
+      this.commit();
+      this.say(`Deleted ${picked.length === 1 ? picked[0].name : `${picked.length} sections`} on every track. Undo brings ${picked.length === 1 ? 'it' : 'them'} back.`);
     },
 
     /* Tracks */
@@ -1913,11 +2104,64 @@ export default class App {
       this.refresh();
     },
 
+    /* Counterpoint */
+
+    toggleCounterpoint: on => {
+      let { state } = this, aside = document.getElementById('insp');
+      state.counter = on ?? !state.counter;
+      if (state.counter) {
+        state.harmony = false;
+        if (aside) aside.scrollTop = 0;
+      }
+      this.refresh();
+    },
+    cpChanged: async () => {
+      await new Promise(r => setTimeout(r));
+      let { cp } = this.state;
+      if (cp.voices === '2' && cp.place === 'middle') cp.place = 'low';
+      this.refresh();
+    },
+    // again: takes the place of the last one, against the same melody, with the settings as they are now
+    writeCounterpoint: async (again = false) => {
+      let { state } = this, { cp } = state, last = this.written;
+      if (state.cpBusy || (!again && !this.state.v.cpReady)) return;
+      state.cpBusy = true;
+      this.refresh();
+      d.update();
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r)));
+      let before = JSON.stringify(this.song);
+      try {
+        let cantus = again ? (() => { let ids = new Set(last.cantus), t = this.song.tracks.find(t => t.notes?.some(n => ids.has(n.id))); return t && { track: t, notes: t.notes.filter(n => ids.has(n.id)) }; })() : cp.cantus === 'random' ? null : this.cantusFor(cp.cantus);
+        if (again && !cantus) throw new Error('The melody it was written against is gone');
+        if (again) {
+          this.song.tracks = this.song.tracks.filter(t => !last.tracks.includes(t.id));
+          G.prune(this.song);
+        }
+        let { tracks, broken } = this.counterpoint({
+          cantus, length: +cp.length, at: Math.ceil(this.pos / this.bar - 0.001) * this.bar, species: cp.species === 'free' ? 'free' : +cp.species, voices: +cp.voices, place: cp.place, mode: cp.mode,
+          ...(cp.lo && { lo: +cp.lo }), ...(cp.hi && { hi: +cp.hi }), strict: cp.strict === 'classical', parallels: cp.parallels, dissonance: cp.dissonance, linked: cp.to === 'linked', seed: again ? last.seed + 1 : 0,
+        });
+        state.trackId = tracks.at(-1).id;
+        this.select([], null);
+        this.frame();
+        this.commit();
+        this.say(broken.length ? `Wrote ${plural(tracks.length, 'voice')}, bending a rule or two. Undo takes it back.` : `Wrote ${plural(tracks.length, 'voice')}, with every rule kept. Undo takes it back.`);
+      } catch (err) {
+        console.error(err);
+        this.state.song = JSON.parse(before);
+        this.written = last;
+        this.say(`${err.message}.`);
+      }
+      state.cpBusy = false;
+      this.refresh();
+    },
+
     /* Chords */
 
     toggleHarmony: on => {
       let { state } = this;
       state.harmony = on ?? !state.harmony;
+      if (state.harmony) state.counter = false;
       state.chordSel = null;
       this.nextAt(this.pos);
       this.refresh();
@@ -2041,7 +2285,7 @@ export default class App {
 
     clear: () => { this.select([], null); this.state.menu = ''; this.refresh(); },
     selectAll: () => { this.select((this.track?.notes || []).map(n => n.id), null); this.refresh(); },
-    copy: () => { if (this.copySelected()) this.say(`Copied ${plural(this.clipboard.length, 'note')}.`); },
+    copy: () => { if (this.copySelected()) this.refresh(), this.say(`Copied ${plural(this.clipboard.length, 'note')}.`); },
     cut: () => { if (this.copySelected()) this.edit(G.remove); },
     paste: () => this.pasteAt(this.playheadSnapped()),
 
@@ -2060,6 +2304,7 @@ export default class App {
         this.clipId = null;
         return this.commit();
       }
+      if (!this.sel.size) return this.actions.deleteSection();
       this.edit(G.remove);
     },
 

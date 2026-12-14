@@ -4,13 +4,14 @@
 //   POST /file?op=media.import&name=x.wav  run an operation on an uploaded file; other query params are its args
 //   GET  /file?op=song.exportWav           run an operation that returns a file
 //   GET  /events?since=<ms>, /health       what the user's been doing (also in .sin-bridge/events.ndjson)
-// Only local programs and local pages may connect.
+// Only local programs and local pages may use it. The deployed Sin may connect as a page, and nothing more.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import * as Midi from './midi.mjs';
 
 let port = Number(process.env.SIN_BRIDGE_PORT || 8786), MAX = 256 * 1024 * 1024;
 let dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.sin-bridge'), log = path.join(dir, port === 8786 ? 'events.ndjson' : `events-${port}.ndjson`);
@@ -18,8 +19,15 @@ fs.mkdirSync(dir, { recursive: true });
 
 let local = host => host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
 let localUrl = url => { try { return local(new URL(url).hostname); } catch { return false; } };
+// Deployed copies of Sin. They can ask for /health and connect as the page agents work on, but can't give commands.
+let sites = new Set(['https://sin-music.netlify.app', ...(process.env.SIN_BRIDGE_SITES || '').split(',').map(x => x.trim().replace(/\/$/, '')).filter(Boolean)]);
 // Checking Host as well stops a web page from reaching us through a DNS name that points here.
-let trusted = req => localUrl('http://' + req.headers.host) && (!req.headers.origin || localUrl(req.headers.origin));
+let hostOk = req => localUrl('http://' + req.headers.host);
+// Programs (agents, Nasty) send no Origin. Browsers leave it out too when a page merely loads something, like an image, but
+// then say it's for another site. Never accept the Origin "null": any website can send it, from a sandboxed frame.
+let fromProgram = req => !req.headers.origin && ['none', 'same-origin', undefined].includes(req.headers['sec-fetch-site']);
+let trusted = req => hostOk(req) && (fromProgram(req) || localUrl(req.headers.origin));
+let page = req => trusted(req) || (hostOk(req) && sites.has(req.headers.origin));
 
 let clients = [], pending = new Map(), events = [];
 function emit(type, fields = {}) {
@@ -51,7 +59,7 @@ async function body(req) {
 
 let server = http.createServer(async (req, res) => {
   let json = (code, obj) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(obj));
-  if (!trusted(req)) return json(403, { ok: false, error: 'forbidden' });
+  if (!(new URL(req.url, 'http://x').pathname === '/health' ? page : trusted)(req)) return json(403, { ok: false, error: 'forbidden' });
   if (req.headers.origin) {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
     res.setHeader('Vary', 'Origin');
@@ -78,7 +86,7 @@ let server = http.createServer(async (req, res) => {
   } catch (err) { json(400, { ok: false, error: err.message }); }
 });
 
-new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: ({ req }) => trusted(req) && !!req.headers.origin }).on('connection', ws => {
+new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: ({ req }) => page(req) }).on('connection', ws => {
   clients.push(ws);
   emit('client', { op: 'connect' });
   ws.on('error', () => {});
@@ -86,14 +94,19 @@ new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: (
     let msg;
     try { msg = JSON.parse(String(data)); } catch { return; }
     if (msg.type === 'event') emit(msg.name, msg.data);
+    else if (/^midi\./.test(msg.type)) Midi.message(ws, msg).then(out => out && ws.readyState === 1 && ws.send(JSON.stringify(out))).catch(err => console.error('MIDI:', err.message));
     else pending.get(msg.id)?.done({ ok: !msg.error, result: msg.result, error: msg.error });
   });
   ws.on('close', () => {
     clients = clients.filter(x => x !== ws);
+    Midi.gone(ws);
     emit('client', { op: 'disconnect' });
     for (let p of [...pending.values()]) if (p.ws === ws) p.done({ ok: false, error: 'client_gone' });
   });
 });
+
+// Notes still sounding would go on forever in the synths.
+for (let sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { Midi.closeAll(); process.exit(); });
 
 server.on('error', err => { console.error(err.message); process.exit(1); });
 server.listen(port, '127.0.0.1', () => console.log(`Sin bridge on http://127.0.0.1:${port}`));

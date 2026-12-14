@@ -192,8 +192,9 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 | **Autosave** | Close the tab, come back, carry on. |
 | **Song files** | Small JSON files, easy to back up, version and send. |
 | **WAV, MP3 and OGG export** | WAV for full quality, to take into another program. MP3 (192 kbit/s) or OGG Vorbis to share, or to drop straight into a game or website. |
-| **Sections** | Label stretches of the song ("Chorus", "Level up") in the row under the arrangement's bar numbers: **Add section** labels the loop, or the playhead's bar. Click a label to jump there, rename it, loop it or delete it. Labels also show above the note editor. |
-| **Export by section** | When a song has sections, export asks whether you want the whole song or a ZIP with one file per section, named after its label in snake_case (`level_up.ogg`). Each file starts on its section's first note and runs until its echoes fade. Handy for game sound effects. |
+| **Sections** | Label stretches of the song ("Chorus", "Level up") in the row under the arrangement's bar numbers: **Add section** labels the loop, or the playhead's bar. Click a label to jump there, rename it, loop it or copy it. The side panel shows all that and more for a picked label: export it, take the label off and keep the music, or delete the section with everything that starts in it, on every track (the space stays empty). With no notes selected, the **Delete** key does that too. Double-click it to select all of the current track's notes in it. Ctrl- or Shift-click labels to pick several. Labels also show above the note editor. |
+| **Side panel** | Everything you can do with what's selected, in words: a section, notes, a clip, a pattern copy, or the track. |
+| **Export by section** | When a song has sections, export asks whether you want the whole song or just sections. Tick the ones you want, or pick their labels beforehand: one comes as its own file, several as a ZIP, and with none picked you get them all in a ZIP. Files are named after their labels in snake_case (`level_up.ogg`). Each file starts on its section's first note and runs until its echoes fade. Handy for game sound effects. |
 | **Local by default** | No account, and Sin doesn't upload your songs or recordings. |
 
 ### Part 5: The score and the next chord
@@ -226,6 +227,24 @@ To watch it play itself in your own Sin, run `node docs/tour/one-bar-song.mjs` w
 |---|---|
 | **Roles** | Colors notes by what they are to the chord: root, third, fifth, seventh, passing through, or rubbing against it. When a chord changes, so do the colors, even for a note that stays. Select one note to read why, like "E is the third of C". The score is colored too. |
 | **Add a second voice** | One click sings along with a pattern copy, a third or a sixth above or below. Over chord notes it finds another chord note, so it stays sweet when the chords change, and it follows every edit to the line. |
+| **Counterpoint** | Writes one to three more voices against your melody, by the rules in Fux's *Gradus ad Parnassum*. See below. |
+
+#### Counterpoint
+
+Select a melody and click **Counterpoint** above the notes (the crossing arrows). Sin writes new voices against it, each on its own track with the same sound, and tells you whether every rule was kept. **Replace with another** gives a different take.
+
+| Setting | Choices |
+|---|---|
+| **Your melody** (the cantus firmus) | The selected notes, everything on this track (or in the loop, if it's on), or one that Sin makes up in the key |
+| **Species** | 1st, note against note. 2nd, two against one. 3rd, four against one. 4th, suspensions. 5th, all of them mixed. Free, where every new voice has its own rhythm |
+| **Voices** | 2 to 4, with yours lowest, highest or in the middle. From the 1st to the 5th species, one new voice gets the species and the others go note against note |
+| **Mode**, **New voices** | Another mode on the key's root, and how low and high the new voices may go |
+| **Rules** | Classical, or relaxed: wider leaps, repeated notes and looser endings |
+| **Dissonance** | What the species allows (passing notes, neighbors, suspensions), none at all, or freer, on the beat too |
+| **Avoid parallel fifths and octaves** | On for the classical sound |
+| **Put it on** | New tracks, or linked to your melody: the voices come along wherever its pattern is copied, and in the 1st species they follow its rhythm too |
+
+A rule is only bent when Sin finds no way around it, and then it names the rule and the bar.
 
 #### Turn a verse into a chorus
 
@@ -260,6 +279,8 @@ Most AI music tools take a prompt and hand back a finished recording. **The brid
 `npm start` starts the bridge along with Sin (see [Get started](#get-started)). To run only the bridge, for a copy of Sin you serve some other way on `localhost`, use `npm run bridge`.
 
 Sin connects within a few seconds. **Click the page once**, because browsers won't play sound until you do. If several Sin pages are open, the newest one answers.
+
+**Using Sin at [sin-music.netlify.app](https://sin-music.netlify.app)?** It works with a bridge on your computer too. Run `npm run bridge`, then press **Bridge** at the top of Sin, and **Connect**. Your browser may ask whether the site can reach your computer. Sin never looks for a bridge there until you ask it to, and it remembers your choice. Safari doesn't allow it. If you host Sin somewhere else, start the bridge with `SIN_BRIDGE_SITES=https://your-site.example`.
 
 Then point any agent that can run commands at this folder. For example:
 
@@ -337,10 +358,11 @@ JSON
 | `state` `ui` `view` | Overview, on-screen messages and tooltips, scrolling, zoom, tools and snap |
 | `song` `history` | Name, tempo, meter, key, new, open, export (whole or by section), undo and redo |
 | `chord` | The chords Sin hears, corrections, and ideas for the next one: list, set, suggest, try, add |
-| `section` | Labeled stretches of the song: list, add, rename, move, remove |
+| `section` | Labeled stretches of the song: list, add, select, rename, move, remove the label, delete with its music |
 | `transport` `keys` | Play, pause, stop, seek, loop, record, and playing keys live |
 | `track` `sound` `arp` | Tracks, mixer, instruments, synth knobs and arpeggios |
 | `notes` `pattern` | Writing, every note edit, linked patterns and their variations |
+| `counterpoint` | Writing voices against a melody, by rule |
 | `media` `clip` | Audio and video |
 | `batch` `ops` `ping` | Combining, discovering and testing |
 
@@ -374,6 +396,8 @@ Every part of the page has a semantic class, `Block-element--modifiers`. Names i
 | `PianoRoll-scoreNote--priff-t64-n60`, `PianoRoll-score` | The same note in the written score, and the whole score |
 | `PianoRoll-chord--b5-t128`, `PianoRoll-chord--t144` | A chord above the notes, by the tick it starts at (and its bar, if it starts one) |
 | `NextChord-idea--gm7`, `NextChord-add`, `NextChord-circle`, `Chord-root` | Parts of the Chords panel |
+| `Counterpoint-species`, `Counterpoint-write`, `Counterpoint-again` | Parts of the Counterpoint panel |
+| `SectionEdit-removeLabel`, `NoteActions-duplicate`, `TrackActions-mute` | The side panel's buttons for the picked section, the selected notes and the track |
 | `PianoRoll-key--n60`, `PianoRoll-bar--b5`, `PianoRoll-copy--priff-t64` | A piano key, a bar number, a pattern bar above the notes |
 | `Pattern-reverse`, `Pattern-cropStart--crop`, `PatternList-item--priff` | Pattern controls, which show while a copy is selected |
 | `Filter-knob--cutoff`, `Osc1-wave--saw`, `Arpeggiator-mode--up` | Rack controls, which show for the selected track's kind |
@@ -391,10 +415,17 @@ curl -o song.wav 'localhost:8786/file?op=song.export'
 curl -o song.ogg 'localhost:8786/file?op=song.export&format=ogg'
 curl -o rhythm.mp3 'localhost:8786/file?op=song.export&format=mp3&tracks=Bass,Drums'
 
+# Write a second voice against a pattern copy in fourth species, then replace it with another take
+node bin/sin.mjs counterpoint.write '{"copy":"11/12","species":4}'
+node bin/sin.mjs counterpoint.write '{"again":true,"species":4}'
+
 # Label sections, then export each one as its own file, all in a ZIP
 node bin/sin.mjs section.add '{"name":"Level up","from":"14.1","to":"14.3"}'
 curl -o sfx.zip 'localhost:8786/file?op=song.exportSections&format=ogg'
 curl -o two.zip 'localhost:8786/file?op=song.exportSections&sections=Level%20up,Heal'
+# Or pick sections on the page and export those: one gives an audio file, several a ZIP
+node bin/sin.mjs section.select '{"sections":["Level up"]}'
+curl -o level_up.ogg 'localhost:8786/file?op=song.exportSelected&format=ogg'
 
 # Import a recording
 curl --data-binary @take.wav -H 'content-type: audio/wav' 'localhost:8786/file?op=media.import&track=Vocal&at=5.1&name=take.wav'
@@ -405,6 +436,23 @@ curl 'localhost:8786/events?since=0'
 
 `/events` reports edits, playback and connections, so an agent can react to what you play instead of waiting to be asked.
 
+### Playing other synths over MIDI
+
+While the bridge runs, a track can play an instrument in another program, like Surge XT or Vital, instead of one in Sin:
+
+```sh
+node bin/sin.mjs track.set '{"track":"Horn","midi":true}'
+```
+
+That makes a MIDI port called "Sin: Horn". Choose it as the MIDI input in the synth, and play. `midi.status` lists what's open, and `"midi":false` gives the track its Sin sound back.
+
+- Each track gets its own port. Notes carry their velocity. Drum tracks use channel 10, the others channel 1.
+- Mute and solo work. Volume, effects, mono and glide belong to Sin's own sounds, so set those in the synth.
+- The synth's sound never passes through Sin, so exports use the track's Sin sound. To keep the synth's, record it in a program like Ardour.
+- Without the bridge, the track plays its Sin sound.
+- Renaming a track renames its port, so choose it again in the synth.
+- It works on Linux and Mac. Windows doesn't let programs make their own MIDI ports.
+
 ### How it works, and what can reach it
 
 ```
@@ -413,7 +461,7 @@ agent  ── HTTP ──>  bin/bridge.mjs  ── WebSocket ──>  Sin in you
 ```
 
 - **It runs only while `npm start` (or `npm run bridge`) does.** Sin works fully without it.
-- **It's local.** It listens only on your computer and refuses requests from outside websites.
+- **It's local.** It listens only on your computer and refuses outside websites. The one exception is the deployed Sin (and any site you add with `SIN_BRIDGE_SITES`), which can connect as the page agents work on, but can't give commands.
 - **It can't run arbitrary code.** Agents get a fixed list of musical operations.
 - **It has no password.** Any program on your computer can use it while it's running, so stop it (Ctrl+C) when you're done.
 - **The microphone is still yours.** The browser asks you before recording.
@@ -472,6 +520,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `lib/patterns.js` | Linked patterns and variations |
 | `lib/music.js` | Scales, chords and arpeggios |
 | `lib/harmony.js` | Hearing chords in a song, and naming them |
+| `lib/counterpoint.js` | The counterpoint rules: writing lines, and checking them |
 | `lib/nextchord.js` | Ideas for the next chord, voice leading, and the circle of fifths |
 | `lib/score.js` | The written score: spelling, rhythm, voices and drawing (symbols from `lib/vendor/bravura`) |
 | `lib/engine.js` | Synth, drums, mixer and effects |
