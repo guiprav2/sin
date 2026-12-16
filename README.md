@@ -242,7 +242,11 @@ Select a melody and click **Counterpoint** above the notes (the crossing arrows)
 | **Rules** | Classical, or relaxed: wider leaps, repeated notes and looser endings |
 | **Dissonance** | What the species allows (passing notes, neighbors, suspensions), none at all, or freer, on the beat too |
 | **Avoid parallel fifths and octaves** | On for the classical sound |
-| **Put it on** | New tracks, or linked to your melody: the voices come along wherever its pattern is copied, and in the 1st species they follow its rhythm too |
+| **Count by** | Bars, half bars or beats of the song, or your own notes as Fux does. With bars, the new voices keep to the beat however your melody moves |
+| **Fit the song's chords** | The new voices play the chords Sin hears in your other tracks, and pass between them by step. Where nothing else is playing, they go by your melody alone |
+| **Copies** | Just this one, or with every copy: the voices come along wherever your melody's pattern is played |
+
+The voices go on following your melody. Change its notes, and Sin changes the ones in the counterpoint that no longer fit, keeps the rest, and makes it all one undo step. Click a voice's pattern to see what it follows, or to **Stop following** and keep its notes for good. Notes you change by hand in a voice stay too, unless they break a rule when the melody changes.
 
 A rule is only bent when Sin finds no way around it, and then it names the rule and the bar.
 
@@ -520,6 +524,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `lib/patterns.js` | Linked patterns and variations |
 | `lib/music.js` | Scales, chords and arpeggios |
 | `lib/harmony.js` | Hearing chords in a song, and naming them |
+| `lib/follow.js`, `lib/counterpoint-worker.js` | Counterpoint that follows its melody, written in the background |
 | `lib/counterpoint.js` | The counterpoint rules: writing lines, and checking them |
 | `lib/nextchord.js` | Ideas for the next chord, voice leading, and the circle of fifths |
 | `lib/score.js` | The written score: spelling, rhythm, voices and drawing (symbols from `lib/vendor/bravura`) |

@@ -1389,17 +1389,42 @@
                   </select></label
                 >
                 <label class="flex items-center gap-2"
-                  ><span class="w-20 shrink-0 text-(--mute)">Put it on</span
+                  ><span class="w-20 shrink-0 text-(--mute)">Count by</span
                   ><select
-                    aria-label="Put it on"
+                    aria-label="Count by"
+                    wf-value="state.app.cp.every"
+                    wf-onchange="post('app.cpChanged')"
+                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-every"
+                    value="bars"
+                  >
+                    <option value="bars" selected="">Bars</option>
+                    <option value="half">Half bars</option>
+                    <option value="beats">Beats</option>
+                    <option value="">My notes</option>
+                  </select></label
+                >
+                <label class="flex items-center gap-2"
+                  ><span class="w-20 shrink-0 text-(--mute)">Copies</span
+                  ><select
+                    aria-label="Copies"
                     wf-value="state.app.cp.to"
                     wf-onchange="post('app.cpChanged')"
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-to"
                     value="tracks"
                   >
-                    <option value="tracks" selected="">New tracks</option>
-                    <option value="linked">Linked to mine</option>
+                    <option value="tracks" selected="">Just this one</option>
+                    <option value="linked">With every copy</option>
                   </select></label
+                >
+                <label
+                  title="Plays the chords Sin hears in your other tracks"
+                  class="flex items-center gap-2 cursor-pointer h-7 Counterpoint-chords"
+                  ><input
+                    type="checkbox"
+                    wf-checked="state.app.cp.chords"
+                    class="accent-(--ink)"
+                    value="on"
+                  />Fit the song’s chords</label
                 >
                 <label
                   class="flex items-center gap-2 cursor-pointer h-7 Counterpoint-parallels"
@@ -1994,6 +2019,25 @@
               <p class="max-h-25 overflow-hidden line-clamp-5 Pattern-info">
                 {{state.app.v.patternText}}
               </p>
+              <div
+                wf-if="state.app.v.followShown"
+                class="flex flex-col gap-2 Pattern-follow"
+              >
+                <p class="max-h-25 overflow-hidden line-clamp-5">
+                  <i class="nf nf-fa-random" aria-hidden="true"></i>
+                  {{state.app.v.followText}}
+                </p>
+                <button
+                  wf-if="state.app.v.hasLeader"
+                  title="Keeps these notes as they are, whatever happens to the melody"
+                  wf-onclick="post('app.unfollow')"
+                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-unfollow"
+                  value=""
+                >
+                  <i class="nf nf-fa-chain_broken w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">Stop following</span>
+                </button>
+              </div>
               <div class="flex flex-wrap items-center gap-1.5 Pattern-places">
                 <span class="text-(--mute) mr-0.5">At bar</span
                 ><button

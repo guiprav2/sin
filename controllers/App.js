@@ -12,6 +12,7 @@ import { Tips, bem, touched } from '../lib/tips.js';
 import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, roles, rootName, same, timeline, toneNames, tones } from '../lib/harmony.js';
 import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
 import * as Counterpoint from '../lib/counterpoint.js';
+import * as Follow from '../lib/follow.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 import { OFF, store, touring } from '../lib/tour/mode.js';
@@ -119,7 +120,7 @@ export default class App {
     tour: null, // The tour's bar, on app.html?tour=… (see lib/tour/player.js)
     // The Counterpoint panel: its settings, as its fields hold them, and what it wrote last
     counter: false, cpBusy: false,
-    cp: { cantus: 'selection', length: '10', species: '1', voices: '2', place: 'low', mode: '', lo: '', hi: '', strict: 'classical', dissonance: 'species', parallels: true, to: 'tracks' },
+    cp: { cantus: 'selection', length: '10', species: 'free', voices: '2', place: 'low', mode: '', lo: '', hi: '', strict: 'classical', dissonance: 'species', parallels: true, every: 'bars', chords: true, to: 'tracks' },
     harmony: false, chordSel: null, chordRoot: '0', chordKind: '', next: { at: 0, len: 'bar', style: 'plain', track: 0 },
   };
 
@@ -218,6 +219,8 @@ export default class App {
   commit(by = 'user') {
     if (this.batching) return;
     G.sync(this.song);
+    let jobs = Follow.pending(this.song);
+    if (this.song.counters) G.sync(this.song);
     this.song.tempo = clamp(Math.round(+this.song.tempo) || 120, 30, 300);
     this.song.beats = +this.song.beats || 4;
     let json = JSON.stringify(this.song);
@@ -230,7 +233,40 @@ export default class App {
       Bridge.emit('edit', { by, selected: this.sel.size, track: this.track?.name });
     }
     this.refresh();
+    this.keepUp(jobs);
   }
+
+  // Writes counterpoint again where its melody has changed, in the background. It joins the edit that asked for it, so
+  // one undo takes back both.
+  keepUp(jobs) {
+    jobs = jobs.filter(j => this.stuck.get(j.id) !== JSON.stringify(j.notes));
+    if (!jobs.length) return;
+    let run = async job => {
+      let out;
+      try { out = await Follow.compose(job.args); } catch (err) {
+        if (this.song.counters?.some(r => r.id === job.id)) {
+          this.stuck.set(job.id, JSON.stringify(job.notes));
+          this.say(`The counterpoint stayed as it was. ${err.message}.`);
+          d.update();
+        }
+        return;
+      }
+      while (this.dragging || this.batching) await new Promise(r => setTimeout(r, 50));
+      let changed = Follow.apply(this.song, job, out);
+      if (changed === null) return; // The melody has changed again since, and that's being written now
+      this.stuck.delete(job.id);
+      G.sync(this.song);
+      this.saved = JSON.stringify(this.song);
+      this.store();
+      this.refresh();
+      if (changed) this.say(out.broken.length ? `The counterpoint followed, bending a rule: ${[...new Set(out.broken.map(b => `${b.text} (bar ${Math.floor(b.at / this.bar) + 1})`))].slice(0, 2).join(', ')}.` : `The counterpoint followed: ${plural(changed, 'note')} changed.`);
+      d.update();
+    };
+    this.following = Promise.all([this.following, ...jobs.map(run)]).catch(err => console.error(err));
+  }
+
+  stuck = new Map(); // Melodies no counterpoint could be written for, by link
+  following = null;
 
   knobs = KNOBS;
 
@@ -251,6 +287,7 @@ export default class App {
     this.state.song = song;
     if (!song.tracks.some(t => t.id === this.state.trackId)) this.state.trackId = song.tracks[0]?.id;
     this.refresh();
+    this.keepUp(Follow.pending(song));
   }
 
   say(text) {
@@ -518,7 +555,11 @@ export default class App {
 
     v.pattern = focused ? song.patterns.find(g => g.id === focused.g) : null;
     if (focused) {
-      let mine = all.filter(c => c.g === focused.g), others = new Map();
+      let mine = all.filter(c => c.g === focused.g), others = new Map(), titled = g => song.patterns.find(x => x.id === g)?.name;
+      let lead = Follow.leader(song, focused.g), after = [...new Set(Follow.followers(song, focused.g).flatMap(r => r.lines.map(l => titled(l.g))))].filter(Boolean);
+      v.hasLeader = !!lead;
+      v.followText = lead ? `Counterpoint to ${titled(lead.g)}. Change notes there, and Sin changes the ones here that no longer fit.` : `${after.join(' and ')} ${after.length === 1 ? 'follows' : 'follow'} this melody. Change it, and Sin changes the notes there that no longer fit.`;
+      v.followShown = !!lead || after.length > 0;
       v.copyText = `copy ${mine.indexOf(focused) + 1} of ${mine.length}`;
       v.patternText = mine.length > 1 ? `Edits here change all ${mine.length} copies.` : 'Place another copy, and edits to either will change both.';
       for (let n of focused.notes) for (let m of n.m) if (m.g !== focused.g) others.set(m.g, (others.get(m.g) || 0) + 1);
@@ -625,41 +666,42 @@ export default class App {
     let like = t => { let x = t?.type === 'synth' ? { synth: t.synth, inst: t.inst, vol: t.vol, dly: t.dly, rev: t.rev, mono: t.mono, glide: t.glide } : {}; return structuredClone(Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined))); };
     let made = [], put = (t, notes) => notes.map(n => G.add(song, t, n).id), label = (f, text) => { let P = song.patterns.find(P => P.id === f.g); P.name = G.uniqueName({ patterns: song.patterns.filter(x => x !== P) }, text); return f; };
     let draft = cantus ? { notes: Counterpoint.melody(cantus.notes) } : { notes: Counterpoint.cantusFirmus({ key, length: o.length || 10, each: this.bar, at: o.at || 0, seed: o.cantusSeed ?? Math.floor(Math.random() * 1e6), center: { low: 54, middle: 62, high: 69 }[o.place] ?? 54 }) };
-    let { voices, broken } = Counterpoint.write({ ...o, cantus: draft.notes, key, at: o.place, seed });
+    // Too short for bars is counted in half bars, and then in beats
+    let long = Math.max(...draft.notes.map(n => n.s + n.d)) - Math.min(...draft.notes.map(n => n.s)), { every = 0 } = o;
+    while (every > BEAT && long < every * 4) every /= 2;
+    o = { ...o, every, chords: o.chords !== false && !!cantus };
+    let chords = o.chords ? Follow.harmony(song, new Set(cantus.notes.map(n => n.id))) : null;
+    let { voices, broken } = Counterpoint.write({ ...o, cantus: draft.notes, key, at: o.place, seed, chords });
     if (!cantus) {
       let t = newTrack(song, 'synth', name('Cantus'), like(this.track)), ids = put(t, draft.notes.map(n => ({ ...n, v: 78 })));
       label(G.pattern(song, new Set(ids)), 'Cantus firmus');
       cantus = { track: t, notes: t.notes };
     }
     let ids = cantus.notes.map(n => n.id), vel = Math.round(cantus.notes.reduce((t, n) => t + n.v, 0) / ids.length), ordinal = { 1: '1st species', 2: '2nd species', 3: '3rd species', 4: '4th species', 5: '5th species', free: 'free' };
-    // Linked: the voices come along wherever the cantus's pattern is played, and note against note they follow its rhythm too
-    let home = null;
-    if (o.linked) {
-      home = G.copies(song).find(c => !c.shape && c.notes.length === ids.length && c.notes.every(n => ids.includes(n.id)));
-      if (!home) { let f = label(G.pattern(song, new Set(ids)), 'Cantus'); home = G.copies(song, f.g).find(c => c.c === f.c); }
-    }
-    let spots = home ? G.copies(song, home.g).filter(c => c.c !== home.c && !c.cropped && (!c.shape || !(c.shape.rev || c.shape.steps || c.shape.inv || c.shape.only || c.shape.fit || c.shape.voice || (c.shape.rate || 1) !== 1))) : [];
-    let tune = home && home.notes.reduce((a, b) => (b.s < a.s ? b : a));
+    // The melody becomes a pattern if it isn't one, so the voices can follow it (see lib/follow.js)
+    let exact = G.copies(song).filter(c => c.notes.length === ids.length && c.notes.every(n => ids.includes(n.id))), home = exact.find(c => !c.shape) || exact[0];
+    if (!home) { let f = label(G.pattern(song, new Set(ids)), 'Melody'); home = G.copies(song, f.g).find(c => c.c === f.c); }
+    // Linked to every copy: the voices come along wherever the melody's pattern is played
+    let spots = o.linked ? G.copies(song, home.g).filter(c => c.c !== home.c && !c.cropped && (!c.shape || !(c.shape.rev || c.shape.steps || c.shape.inv || c.shape.only || c.shape.fit || c.shape.voice || (c.shape.rate || 1) !== 1))) : [];
+    let tune = home.notes.reduce((a, b) => (b.s < a.s ? b : a)), lines = [];
     for (let v of voices.filter(v => !v.cantus)) {
-      let t = newTrack(song, 'synth', name('Counterpoint'), like(cantus.track)), f, whole = home && v.notes.length === ids.length && v.notes.every((n, i) => Math.abs(n.s - draft.notes[i].s) < 0.01);
-      if (whole) {
-        f = G.placeCopy(song, home, t, home.s, { only: 'rhythm' });
-        let V = G.shapeOf(song, f.g, f.c);
-        V.own.p = Object.fromEntries(home.notes.map(n => [n.m.find(m => m.g === home.g && m.c === home.c).k, v.notes.find(x => Math.abs(x.s - n.s) < 0.01).p]));
-        // Made afresh from its pitches: otherwise the old ones would count as edits
-        t.notes = t.notes.filter(n => !n.m.some(m => m.g === f.g && m.c === f.c));
-        V.made = [];
-        G.sync(song);
-      } else f = label(G.pattern(song, new Set(put(t, v.notes.map(n => ({ ...n, v: Math.max(20, vel - 6) }))))), `Counterpoint, ${ordinal[v.species]}`);
+      let t = newTrack(song, 'synth', name('Counterpoint'), like(cantus.track)), f = label(G.pattern(song, new Set(put(t, v.notes.map(n => ({ ...n, v: Math.max(20, vel - 6) }))))), `Counterpoint, ${ordinal[v.species]}`);
       let mine = G.copies(song, f.g).find(c => c.c === f.c);
       for (let c of spots) {
         let first = c.notes.reduce((a, b) => (b.s < a.s ? b : a)), semis = first.p - tune.p;
         G.placeCopy(song, f, t, c.s + mine.s - home.s, semis ? { semis } : undefined);
       }
       made.push(t);
+      lines.push({ place: v.place, g: f.g, c: f.c });
     }
+    Follow.link(song, { home, lines, seed, opts: this.counterOpts(o) });
     this.written = { cantus: ids, tracks: made.map(t => t.id), seed, broken, species: o.species, voices: voices.length, places: spots.length + 1 };
     return { tracks: made, cantus, voices, broken };
+  }
+
+  // What a link remembers about how its lines were written
+  counterOpts({ species, voices = 2, place = 'low', mode = '', lo, hi, strict = true, parallels = true, dissonance = 'species', every = 0, chords = false }) {
+    return { species, voices, place, mode, ...(lo !== undefined && { lo }), ...(hi !== undefined && { hi }), strict, parallels, dissonance, every, chords };
   }
 
   refreshCounterpoint(v) {
@@ -2139,7 +2181,7 @@ export default class App {
         }
         let { tracks, broken } = this.counterpoint({
           cantus, length: +cp.length, at: Math.ceil(this.pos / this.bar - 0.001) * this.bar, species: cp.species === 'free' ? 'free' : +cp.species, voices: +cp.voices, place: cp.place, mode: cp.mode,
-          ...(cp.lo && { lo: +cp.lo }), ...(cp.hi && { hi: +cp.hi }), strict: cp.strict === 'classical', parallels: cp.parallels, dissonance: cp.dissonance, linked: cp.to === 'linked', seed: again ? last.seed + 1 : 0,
+          ...(cp.lo && { lo: +cp.lo }), ...(cp.hi && { hi: +cp.hi }), strict: cp.strict === 'classical', parallels: cp.parallels, dissonance: cp.dissonance, every: { bars: this.bar, half: this.bar / 2, beats: BEAT }[cp.every] || 0, chords: cp.chords, linked: cp.to === 'linked', seed: again ? last.seed + 1 : 0,
         });
         state.trackId = tracks.at(-1).id;
         this.select([], null);
@@ -2249,6 +2291,14 @@ export default class App {
     },
 
     // Adds a voice to the focused copy, some steps above or below.
+    // The counterpoint keeps its notes, and stops changing with the melody.
+    unfollow: () => {
+      if (!this.focus) return;
+      Follow.unlink(this.song, this.focus.g);
+      this.commit();
+      this.say('These notes are on their own now.');
+    },
+
     harmonize: steps => {
       if (!this.focus) return;
       if (this.track?.type !== 'synth') return this.say('Voices go on instrument tracks.');
