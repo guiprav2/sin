@@ -6,6 +6,8 @@ import { encode, FORMATS } from '../lib/encode.js';
 import * as Bridge from '../lib/bridge.js';
 import * as MidiOut from '../lib/midi-out.js';
 import { harness } from '../lib/harness.js';
+import { diff, redo as redoOps, run as runOps, undo as undoOps } from '../lib/ops.js';
+import { Session, hosted, parseLink } from '../lib/session.js';
 import * as SoundFont from '../lib/soundfont.js';
 import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
 import { Tips, bem, touched } from '../lib/tips.js';
@@ -35,7 +37,7 @@ let KEY_ROWS = [
   ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK'],
   ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'],
 ];
-let STORAGE = 'sin.song', SCORE = 'sin.score';
+let STORAGE = 'sin.song', SCORE = 'sin.score', NAME = 'sin.name';
 let ROLES = 'sin.roles', ROLE_COLORS = { root: '#f5cf45', third: '#8fce6a', fifth: '#f1e8d2', seventh: '#b9a6f2', passing: '#72bcd4', tension: '#f0523f' };
 // What a note is colored as. The notes that stand in for a third or a seventh share its color.
 let roleOf = r => r && (r.role !== 'chord' ? r.role : { second: 'third', fourth: 'third', sixth: 'seventh' }[r.part] || r.part);
@@ -116,6 +118,8 @@ export default class App {
     exportAsk: '', progress: null,
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
+    askName: false, nameDraft: '', // Asking a guest for their name before they join a live session
+    session: null, // A live session: { role: master|peer, status, rw, links: { edit, view }, count, editors } (see refreshSession)
     bridge: null, // On a deployed Sin, whether it's connected to a bridge on the visitor's computer: off, looking or connected
     tour: null, // The tour's bar, on app.html?tour=… (see lib/tour/player.js)
     // The Counterpoint panel: its settings, as its fields hold them, and what it wrote last
@@ -215,32 +219,44 @@ export default class App {
 
   /* History */
 
-  // Call after every change to the song.
-  commit(by = 'user') {
+  // Call after every change to the song. Undo and redo keep each change as operations that can be taken back or made
+  // again against the song as it is then (see lib/ops.js), so in a session they only touch what this person did.
+  // hint: { pitch: 'semis' } when notes moved by semitones, not along the key. A peer's change goes to the session's
+  // master instead of staying here: the promise says when the master has it, or why it won't.
+  commit(by = 'user', hint = this.hint) {
+    this.hint = null;
     if (this.batching) return;
+    let peer = this.isPeer, done;
     G.sync(this.song);
-    let jobs = Follow.pending(this.song);
+    let jobs = peer ? [] : Follow.pending(this.song);
     if (this.song.counters) G.sync(this.song);
     this.song.tempo = clamp(Math.round(+this.song.tempo) || 120, 30, 300);
     this.song.beats = +this.song.beats || 4;
     let json = JSON.stringify(this.song);
-    if (json !== this.saved) {
-      this.undos.push(this.saved);
+    if (json !== this.saved && peer && !this.canEdit) done = this.cantEdit();
+    else if (json !== this.saved) {
+      let ops = diff(JSON.parse(this.saved), this.song, hint || {}), entry = { ops };
+      this.undos.push(entry);
       if (this.undos.length > 200) this.undos.shift();
       this.redos = [];
       this.saved = json;
-      this.store();
+      if (peer) done = this.ask(ops, entry, null, this.undos);
+      else {
+        this.store();
+        this.session?.broadcast(structuredClone(ops));
+      }
       Bridge.emit('edit', { by, selected: this.sel.size, track: this.track?.name });
     }
     this.refresh();
     this.keepUp(jobs);
+    return done;
   }
 
   // Writes counterpoint again where its melody has changed, in the background. It joins the edit that asked for it, so
-  // one undo takes back both.
+  // one undo takes back both. In a session the master does it, for everyone.
   keepUp(jobs) {
     jobs = jobs.filter(j => this.stuck.get(j.id) !== JSON.stringify(j.notes));
-    if (!jobs.length) return;
+    if (!jobs.length || this.isPeer) return;
     let run = async job => {
       let out;
       try { out = await Follow.compose(job.args); } catch (err) {
@@ -252,12 +268,13 @@ export default class App {
         return;
       }
       while (this.dragging || this.batching) await new Promise(r => setTimeout(r, 50));
-      let changed = Follow.apply(this.song, job, out);
+      let was = JSON.parse(this.saved), changed = Follow.apply(this.song, job, out);
       if (changed === null) return; // The melody has changed again since, and that's being written now
       this.stuck.delete(job.id);
       G.sync(this.song);
       this.saved = JSON.stringify(this.song);
       this.store();
+      this.session?.broadcast(diff(was, this.song));
       this.refresh();
       if (changed) this.say(out.broken.length ? `The counterpoint followed, bending a rule: ${[...new Set(out.broken.map(b => `${b.text} (bar ${Math.floor(b.at / this.bar) + 1})`))].slice(0, 2).join(', ')}.` : `The counterpoint followed: ${plural(changed, 'note')} changed.`);
       d.update();
@@ -270,17 +287,28 @@ export default class App {
 
   knobs = KNOBS;
 
+  // A peer's browser keeps its own song, not the session's.
   store() {
+    if (this.isPeer) return;
     try { store.setItem(STORAGE, this.saved); } catch (err) { this.say("This browser's storage is full, so the song isn't being saved."); }
   }
 
+  // Undo (from undos to redos) or redo (the other way round).
   travel(from, to) {
     if (!from.length) return;
+    if (this.isPeer && !this.canEdit) return this.cantEdit();
+    let entry = from.pop(), ops = (from === this.undos ? undoOps : redoOps)(entry.ops, this.song), was = JSON.parse(this.saved);
+    to.push(entry);
     Bridge.emit('edit', { by: 'undo or redo' });
-    to.push(this.saved);
-    this.saved = from.pop();
-    this.load(JSON.parse(this.saved));
+    runOps(this.song, ops);
+    G.sync(this.song);
+    if (!this.song.tracks.some(t => t.id === this.state.trackId)) this.state.trackId = this.song.tracks[0]?.id;
+    this.saved = JSON.stringify(this.song);
+    this.refresh();
+    if (this.isPeer) return this.ask(ops, entry, from, to);
     this.store();
+    this.session?.broadcast(diff(was, this.song));
+    this.keepUp(Follow.pending(this.song));
   }
 
   load(song) {
@@ -288,6 +316,364 @@ export default class App {
     if (!song.tracks.some(t => t.id === this.state.trackId)) this.state.trackId = song.tracks[0]?.id;
     this.refresh();
     this.keepUp(Follow.pending(song));
+  }
+
+  /* Live sessions (see lib/session.js) */
+
+  session = null;
+  pending = []; // A peer's commands the master hasn't answered yet: { id, ops, entry, from, to, resolve, reject }
+  shared = null; // On a peer, the song as the master last said it is
+  inbox = Promise.resolve(); // What came from the session, taken one at a time, never in the middle of a drag
+  asked = new Set(); // Media a peer has asked the master for
+
+  get isPeer() { return this.session?.role === 'peer'; }
+  get canEdit() { return !this.isPeer || (this.session.status === 'joined' && this.session.rw); }
+
+  // Puts back an edit a peer can't make.
+  cantEdit() {
+    let why = this.session.status !== 'joined' ? "Waiting for the session's host" : 'This session is read-only for you';
+    this.load(JSON.parse(this.saved));
+    this.say(`${why}, so that change was undone.`);
+    return this.failed(why);
+  }
+
+  failed(why) {
+    let p = Promise.reject(new Error(why));
+    p.catch(() => {});
+    return p;
+  }
+
+  // Peer: sends a change to the master. Until it answers, the change is shown on top of the master's song.
+  ask(ops, entry, from, to) {
+    let id = crypto.randomUUID(), p = new Promise((resolve, reject) => this.pending.push({ id, ops, entry, from, to, resolve, reject }));
+    p.catch(() => {});
+    if (!this.session.send({ id, ops })) this.refuse(id, "The session's host is away");
+    return p;
+  }
+
+  // Peer: the master turned a command down (or couldn't get it). Undo history goes back to how it was before it.
+  refuse(id, why) {
+    let c = this.pending.find(c => c.id === id);
+    if (!c) return;
+    this.pending = this.pending.filter(x => x !== c);
+    let i = c.to.lastIndexOf(c.entry);
+    if (i >= 0) c.to.splice(i, 1);
+    if (c.from) c.from.push(c.entry);
+    this.showShared();
+    this.say(`${why}, so that change was undone.`);
+    c.reject(new Error(why));
+  }
+
+  // Runs what came from the session in order, once nothing is being dragged or run by the harness.
+  later(fn) {
+    this.inbox = this.inbox.then(async () => {
+      while (this.dragging || this.batching) await new Promise(r => setTimeout(r, 50));
+      await fn();
+    }).catch(err => console.error('Session', err));
+  }
+
+  // Peer: shows the master's song, with this peer's own changes that are still on their way on top.
+  showShared() {
+    if (!this.shared) return;
+    let view = structuredClone(this.shared);
+    for (let c of this.pending) runOps(view, c.ops);
+    if (this.pending.length) G.sync(view);
+    this.state.song = view;
+    this.saved = JSON.stringify(view);
+    if (!view.tracks.some(t => t.id === this.state.trackId)) this.state.trackId = view.tracks[0]?.id;
+    this.quiet = true;
+    this.refresh();
+    if (view.tracks.some(t => t.clips?.some(c => !this.media.has(c.media)))) this.restoreMedia();
+    d.update();
+  }
+
+  sessionEvents() {
+    return {
+      changed: () => { this.refreshSession(); d.update(); },
+      snapshot: () => JSON.parse(this.saved),
+      command: (peer, cmd) => this.later(() => this.obey(cmd)),
+      welcome: msg => this.later(() => {
+        let first = !this.shared;
+        this.shared = msg.song;
+        for (let c of this.pending) c.reject(new Error('The session started over'));
+        this.pending = [];
+        this.showShared();
+        if (first) {
+          this.select([], null);
+          this.frame();
+          this.say(this.session.rw ? 'You joined the session, and can edit the song.' : 'You joined the session. You can listen, but not edit.');
+        }
+        this.refreshSession();
+        d.update();
+      }),
+      update: msg => this.later(() => {
+        runOps(this.shared, msg.ops);
+        let acked = new Set(msg.acks), done = this.pending.filter(c => acked.has(c.id));
+        this.pending = this.pending.filter(c => !acked.has(c.id));
+        this.showShared();
+        for (let c of done) c.resolve();
+      }),
+      refused: msg => this.later(() => this.refuse(msg.id, String(msg.why || 'The host turned that down'))),
+      media: id => Media.load(id),
+      mediaIn: async (id, blob) => {
+        await Media.save(id, blob);
+        this.media.delete(id);
+        this.restoreMedia();
+      },
+      ended: () => this.leaveSession('The host ended the session. Your own song is back.'),
+      people: () => { this.refreshSession(); this.refresh(); d.update(); },
+      // Keys and tried chords play at once; playback waits for a drag to end, like the song's changes.
+      transport: tp => (['on', 'off', 'try'].includes(tp.op) ? this.hearTransport(tp).catch(err => console.error(err)) : this.later(() => this.hearTransport(tp))),
+    };
+  }
+
+  // Shares a press of play, pause, stop or a jump of the playhead with the session, unless it came from the session.
+  // when: the time on the master's clock when tick `at` is heard.
+  shareTransport(op, at = this.pos, when = this.session?.now(), extra = {}) {
+    if (!this.session || this.remote) return;
+    if (!this.session.transport(op, at, when, extra) && op === 'play' && this.isPeer && this.session.status === 'joined' && !this.session.rw) {
+      this.say('Only you hear this: playback for everyone is up to those who can edit.');
+    }
+  }
+
+  // Where the playhead is a number of seconds after it was at `at`, going round the loop.
+  ahead(at, secs) {
+    let { loop } = this.song, p = at + Math.max(0, secs) * this.rate;
+    if (loop.on && loop.b > loop.a && at < loop.b && p >= loop.b) p = loop.a + ((p - loop.b) % (loop.b - loop.a));
+    return p;
+  }
+
+  // The audio clock and the session's clock (the master's, in ms), both by when sound comes out of the speakers:
+  // currentTime runs ahead of what's heard by however long this computer's audio takes to get out.
+  // heard(): the audio time of what's coming out now. ctxAt(shared): the audio time heard at that moment on the
+  // master's clock. sharedAt(t): the other way round.
+  heard() {
+    let ctx = this.engine.ctx, ts = ctx.getOutputTimestamp?.();
+    return ts?.performanceTime > 0 ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+  }
+
+  ctxAt(shared) { return this.heard() + (shared - this.session.now()) / 1000; }
+
+  // An audio clock that has only just started doesn't know yet how far behind the speakers are: give it a moment.
+  async clockReady() {
+    let ctx = this.audio().ctx;
+    for (let i = 0; i < 40 && !(ctx.state === 'running' && ctx.getOutputTimestamp?.().performanceTime > 0); i++) await new Promise(r => setTimeout(r, 25));
+  }
+
+  sharedAt(t) { return this.session.now() + (t - this.heard()) * 1000; }
+
+  // Where the playhead is right now: by default, what's being heard; with ahead, what's being worked out for the speakers.
+  playhead(ahead = false) {
+    if (!this.state.playing || !this.marks?.length) return this.pos;
+    let now = ahead ? this.engine.ctx.currentTime : this.heard(), m = this.marks[0];
+    for (let x of this.marks) if (x.t <= now) m = x;
+    return Math.max(0, m.u + Math.max(0, now - m.t) * m.rate);
+  }
+
+  // Playback from someone else in the session: { op: play|stop|seek|beat, at, when (the master's clock), by }.
+  async hearTransport(tp) {
+    let s = this.session;
+    if (!s || tp.by === s.me) return;
+    if (tp.op === 'on' || tp.op === 'off') return this.hearKey(tp);
+    if (tp.op === 'try') return this.hearTry(tp);
+    if ((tp.op === 'play' || tp.op === 'beat') && !this.state.playing) {
+      if (tp.op === 'beat') return; // Paused here on purpose: a beat doesn't start it
+      await this.soundsReady();
+      if (this.audio().ctx.state === 'suspended') this.say('Playing for everyone. Click the page once to hear it.');
+      else await this.clockReady();
+    }
+    this.remote = true;
+    try {
+      if (tp.op === 'stop') {
+        this.halt();
+        this.pos = Math.max(0, tp.at);
+      } else if (tp.op === 'seek') {
+        if (this.state.playing) this.halt();
+        this.pos = Math.max(0, tp.at);
+      } else {
+        // Tick `at` is heard at `when` everywhere: from that, where to start, and when on this page's audio clock.
+        let e = this.audio(), T = this.ctxAt(tp.when), soon = e.ctx.currentTime + 0.05;
+        let anchor = T >= soon ? { u: tp.at, t: T } : { u: this.ahead(tp.at, soon - T), t: soon };
+        // Playback is kept roughly together, not exactly: a beat only moves a playhead that's more than 150 ms off, two
+        // beats running, as jumping back into step is a skip in the sound. Until the first notes reach the speakers
+        // there's nothing to measure.
+        if (tp.op === 'beat') {
+          if (performance.now() - this.startedAt < 1500) return;
+          let off = Math.abs(this.ahead(tp.at, (s.now() - tp.when) / 1000) - this.playhead()) > 0.15 * this.rate;
+          this.drifted = off ? this.drifted + 1 : 0;
+          if (this.drifted < 2) return;
+        }
+        if (this.state.playing) {
+          clearInterval(this.timer);
+          cancelAnimationFrame(this.raf);
+          e.stopAll();
+        }
+        this.start(anchor);
+      }
+      this.reveal(this.pos);
+      this.refresh();
+      this.paint();
+    } finally { this.remote = false; }
+    d.update();
+  }
+
+  remoteKeys = new Map(); // Notes others in the session are holding: "who:track:pitch" -> voice
+
+  // Someone else in the session pressed or let go of a key: it plays here too, on the track they had picked.
+  hearKey(tp) {
+    let key = `${tp.by}:${tp.track}:${tp.p}`, e = this.audio(), held = this.remoteKeys.get(key);
+    held?.release(e.ctx.currentTime);
+    this.remoteKeys.delete(key);
+    let track = this.song.tracks.find(t => t.id === tp.track);
+    if (tp.op !== 'on' || !track?.notes || !Number.isFinite(tp.p)) return;
+    if (track.inst && !SoundFont.ready(track.inst)) this.soundsReady();
+    this.remoteKeys.set(key, e.note(track, clamp(Math.round(tp.p), 0, 127), e.ctx.currentTime, clamp(+tp.v || 85, 1, 127)));
+  }
+
+  // Someone else tried a chord in the Chords panel: the same bars play here, from the same settings, in time with them.
+  async hearTry(tp) {
+    let c = tp.chord;
+    if (!c || !Number.isFinite(tp.at) || !Number.isFinite(tp.from) || !Number.isFinite(tp.end)) return;
+    this.remote = true;
+    try { this.halt(); } finally { this.remote = false; }
+    this.stopTrying();
+    await this.soundsReady();
+    await this.clockReady();
+    let e = this.audio(), T = this.ctxAt(tp.when);
+    this.playTry(tp, T, Math.max(T, e.ctx.currentTime + 0.03));
+    let who = this.session?.people.find(x => x.id === tp.by)?.label || 'Someone';
+    this.say(`${who} is trying ${chordName(c, this.song.key)}.`);
+    d.update();
+  }
+
+  // What this page has selected, for the others in the session to see.
+  shareSelection() {
+    if (!this.session) return;
+    let sel = { notes: [...this.sel].slice(0, 2000), sections: [...this.state.sectionIds], track: this.state.trackId ?? null }, key = JSON.stringify(sel);
+    if (key === this.sentSel) return;
+    this.sentSel = key;
+    this.session.select(sel);
+  }
+
+  // What everyone else in the session has selected, by note and by section.
+  theirs() {
+    let s = this.session, notes = new Map(), sections = new Map(), people = [];
+    for (let x of s?.people || []) {
+      if (x.id === s.me || !x.sel) continue;
+      people.push(x);
+      for (let id of x.sel.notes || []) if (!notes.has(id)) notes.set(id, x);
+      for (let id of x.sel.sections || []) if (!sections.has(id)) sections.set(id, x);
+    }
+    return { notes, sections, people };
+  }
+
+  // Master: a peer's command, applied, and everyone told.
+  obey({ id, ops }) {
+    let was = JSON.parse(this.saved);
+    runOps(this.song, ops);
+    G.sync(this.song);
+    let jobs = Follow.pending(this.song);
+    if (this.song.counters) G.sync(this.song);
+    this.song.tempo = clamp(Math.round(+this.song.tempo) || 120, 30, 300);
+    this.song.beats = +this.song.beats || 4;
+    if (!this.song.tracks.some(t => t.id === this.state.trackId)) this.state.trackId = this.song.tracks[0]?.id;
+    this.saved = JSON.stringify(this.song);
+    this.store();
+    this.session.broadcast(diff(was, this.song), [id]);
+    this.quiet = true;
+    this.refresh();
+    this.keepUp(jobs);
+    Bridge.emit('edit', { by: 'session' });
+    d.update();
+  }
+
+  refreshSession() {
+    let s = this.session;
+    this.state.session = s && {
+      role: s.role, status: s.status, rw: s.rw, links: s.links(), count: s.count, editors: s.editors,
+      people: s.people.map(x => ({ label: x.label + (x.id === s.me ? ' (you)' : ''), color: x.color, rw: x.rw, cls: `bg-[${x.color}]` })),
+    };
+    // The master keeps everyone's playhead roughly in step, and everyone keeps the others up to date with their selection.
+    if (this.beatTimer?.s !== s) {
+      clearInterval(this.beatTimer?.id);
+      this.beatTimer = s && { s, id: setInterval(() => {
+        this.shareSelection();
+        if (s.role === 'master' && this.state.playing && !this.state.recording && performance.now() - this.startedAt > 1500) s.transport('beat', this.playhead(), s.now());
+      }, 2000) };
+    }
+  }
+
+  async hostSession() {
+    if (touring) return this.say(OFF);
+    if (this.session) return this.state.session;
+    let s = (this.session = new Session(this.sessionEvents()));
+    try { await s.host(); } catch (err) {
+      this.session = null;
+      this.say(`The session couldn't start: ${err.message}`);
+      throw err;
+    } finally { this.refreshSession(); d.update(); }
+    return this.state.session;
+  }
+
+  // Asks for the name a guest goes by in a session. There's no way round it: it takes a name that isn't blank.
+  askName() {
+    this.state.nameDraft = store.getItem(NAME) || '';
+    this.state.askName = true;
+    d.update();
+    setTimeout(() => document.getElementById('nameAsk')?.focus());
+    return new Promise(resolve => (this.named = resolve));
+  }
+
+  async joinSession(link, name) {
+    if (touring) return this.say(OFF);
+    if (!parseLink(link)) throw new Error("That isn't a link to a Sin session");
+    name = String(name ?? '').trim().slice(0, 40) || (await this.askName());
+    if (this.session) await this.leaveSession();
+    this.halt();
+    this.own = { undos: this.undos, redos: this.redos };
+    this.undos = [];
+    this.redos = [];
+    this.shared = null;
+    this.session = new Session(this.sessionEvents());
+    // Until the master answers, there's an empty song, so nobody takes it for the session's.
+    this.load(blank());
+    this.saved = JSON.stringify(this.song);
+    let hash = '#join=' + /join=([\w.-]+)/.exec(link)[1];
+    if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+    this.say('Looking for the session\'s host…');
+    try { await this.session.join(link, name); } catch (err) {
+      await this.leaveSession(`Couldn't join: ${err.message}`);
+      throw err;
+    }
+    this.refreshSession();
+    d.update();
+  }
+
+  // Ends hosting, or leaves as a peer, which brings this browser's own song back.
+  async leaveSession(why) {
+    let s = this.session;
+    if (!s) return;
+    this.session = null;
+    for (let c of this.pending) c.reject(new Error('Left the session'));
+    this.pending = [];
+    try { await s.leave(); } catch (err) { console.warn('Leaving the session', err); }
+    if (s.role === 'peer') {
+      this.halt();
+      history.replaceState(null, '', location.pathname + location.search);
+      let song = null;
+      try { song = JSON.parse(store.getItem(STORAGE)); } catch (err) { /* a new one, then */ }
+      this.shared = null;
+      this.load(song?.tracks ? upgrade(song) : demo());
+      this.saved = JSON.stringify(this.song);
+      this.undos = this.own?.undos || [];
+      this.redos = this.own?.redos || [];
+      this.select([], null);
+      this.frame();
+      this.restoreMedia();
+    }
+    this.say(why || (s.role === 'master' ? 'The session ended. The song stays here.' : 'You left the session. Your own song is back.'));
+    this.refreshSession();
+    d.update();
   }
 
   say(text) {
@@ -310,9 +696,10 @@ export default class App {
   refresh() {
     let { state, song, track, bar } = this;
     this.events = null;
-    // Note ids only grow, so ids past the last refresh's are notes just added.
-    let fresh = this.seenId != null && song.next > this.seenId ? (track?.notes || []).filter(n => n.id >= this.seenId) : [];
-    this.seenId = song.next;
+    // Notes the last refresh didn't see were just added. Ones that came from someone else in a session aren't shown.
+    let seen = this.seen, fresh = seen && !this.quiet ? (track?.notes || []).filter(n => !seen.has(n.id)) : [];
+    this.seen = new Set(G.allNotes(song).map(n => n.id));
+    this.quiet = false;
     if (fresh.length) this.showNotes(fresh);
     let notes = track?.notes || [], alive = new Set(G.allNotes(song).map(n => n.id));
     for (let id of this.sel) if (!alive.has(id)) this.sel.delete(id);
@@ -321,6 +708,10 @@ export default class App {
     let color = Object.fromEntries(song.patterns.map(g => [g.id, g.color]));
     let chosen = notes.filter(n => this.sel.has(n.id));
     let v = state.v;
+    this.others = this.theirs(); // What the others in a live session have selected, each in their own color
+    // In a live session, this page's own selection is drawn in its color too; on its own, in white (and yellow).
+    let me = this.session?.people.find(x => x.id === this.session.me);
+    this.mine = me ? { outline: `outline-[${me.color}]`, bg: `bg-[${me.color}]` } : { outline: 'outline-white', bg: 'bg-(--yel)' };
 
     this.refreshRoll(v, notes, chosen, all, color);
     this.refreshArrangement(v, all, color);
@@ -333,6 +724,7 @@ export default class App {
     this.engine?.sync(song);
     MidiOut.sync(song);
     this.paint();
+    this.shareSelection();
   }
 
   arpFor(track, n) {
@@ -400,15 +792,26 @@ export default class App {
     v.notes = notes.filter(n => seen(n.s, n.d) && n.p <= top && n.p > top - ROWS).map(n => {
       let cs = byRole ? [shade(n)] : [...new Set(n.m.map(m => color[m.g]))], arp = track.type === 'synth' && this.arpFor(track, n);
       let fill = arp ? `bg-[${cs[0] || '#f1e8d2'}]/25 border-[${cs[0] || '#f1e8d2'}]` : 'border-(--scr) ' + (cs.length > 1 ? `bg-linear-to-b from-[${cs[0]}] from-50% to-[${cs[1]}] to-50%` : `bg-[${cs[0] || '#f1e8d2'}]`);
-      let ring = this.sel.has(n.id) ? 'outline-2 outline-white z-10' : linked.has(n) ? 'outline-1 outline-dashed outline-white/70' : '';
+      let ring = this.sel.has(n.id) ? `outline-2 ${this.mine.outline} z-10` : linked.has(n) ? `outline-1 outline-dashed ${this.mine.outline}/70` : '';
+      let them = this.others.notes.get(n.id);
+      if (them) ring += ` ring-2 ring-[${them.color}] z-10`;
       return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}` });
+    });
+    // Each of the others' names, over the first of their notes in view, and in a session, "You" over one's own.
+    let me = this.session?.people.find(x => x.id === this.session.me), you = me && { ...me, label: 'You' };
+    let whose = n => (you && this.sel.has(n.id) ? you : this.others.notes.get(n.id));
+    v.peerChips = [...(you ? [you] : []), ...this.others.people].flatMap(who => {
+      let theirs = notes.filter(n => whose(n) === who && seen(n.s, n.d) && n.p <= top && n.p > top - ROWS);
+      if (!theirs.length) return [];
+      let first = theirs.reduce((a, b) => (b.s < a.s || (b.s === a.s && b.p > a.p) ? b : a));
+      return [this.vm('peer' + who.id, { label: who.label, cls: `${bem('PianoRoll-peer', { who: who.label })} left-[${x(Math.max(first.s, view0))}] top-[${(top - first.p) * 5}%] bg-[${who.color}]` })];
     });
     v.arps = (track?.notes ? this.arpNotes(track) : []).filter(a => seen(a.s, a.d) && a.p <= top && a.p > top - ROWS).map((a, i) => {
       let n = notes.find(n => n.id === a.id), m = n?.m[0];
       return this.vm('arp' + i, { cls: `${bem('PianoRoll-arpNote', { t: a.s, n: a.p })} left-[${x(a.s)}] w-[calc(${w(a.d)}-1px)] top-[${(top - a.p) * 5}%] bg-[${byRole && n ? shade(n) : color[m?.g] || '#f1e8d2'}]` });
     });
     v.vels = notes.filter(n => seen(n.s, 0.1)).sort((a, b) => b.v - a.v).map(n =>
-      this.vm('v' + n.id, { cls: `${noteCls('PianoRoll-velocity', n)} left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${byRole ? shade(n) : color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? 'outline-1 outline-white' : ''}` }));
+      this.vm('v' + n.id, { cls: `${noteCls('PianoRoll-velocity', n)} left-[${x(n.s)}] h-[${Math.round(n.v)}%] bg-[${byRole ? shade(n) : color[n.m[0]?.g] || '#f1e8d2'}] ${this.sel.has(n.id) ? `outline-1 ${this.mine.outline}` : ''}` }));
 
     // Pattern bars, packed into as few rows as overlaps allow.
     let mine = all.filter(c => c.track === track?.id && seen(c.s, c.e - c.s)), ends = [], order = song.patterns.map(g => g.id);
@@ -423,7 +826,7 @@ export default class App {
     v.laneCls = `h-[${lanes * 22 + 4}px]`;
     v.copies = mine.map((c, i) => this.vm('c' + c.key, {
       key: c.key, name: song.patterns.find(g => g.id === c.g).name + (c.shape ? ' ' + shapeTag(c.shape, c.cropped) : ''),
-      cls: `${bem('PianoRoll-copy', { p: named[c.g], t: c.s })} ${span(c.s, c.e - c.s)} top-[${3 + rowsFor[i] * 22}px] bg-[${color[c.g]}] ${this.focus?.g === c.g && this.focus.c === c.c ? 'outline-2 outline-white z-10' : ''}`,
+      cls: `${bem('PianoRoll-copy', { p: named[c.g], t: c.s })} ${span(c.s, c.e - c.s)} top-[${3 + rowsFor[i] * 22}px] bg-[${color[c.g]}] ${this.focus?.g === c.g && this.focus.c === c.c ? `outline-2 ${this.mine.outline} z-10` : ''}`,
     }));
 
     this.refreshScore(v, color, named);
@@ -445,7 +848,7 @@ export default class App {
       let a = Math.max(s.a, view0), b = Math.min(s.b, stop), next = Math.min(stop, ...secs.slice(i + 1).map(n => n.a).filter(u => u > s.a));
       return this.vm('rsec' + s.id, {
       id: s.id, name: s.name,
-      cls: `${bem('PianoRoll-section', { s: s.name })} left-[${x(a)}] min-w-[calc(${w(b - a)}-2px)] max-w-[calc(${w(Math.max(b, next) - a)}-2px)] ${state.sectionIds.includes(s.id) ? 'bg-(--yel) text-(--ink)' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
+      cls: `${bem('PianoRoll-section', { s: s.name })} left-[${x(a)}] min-w-[calc(${w(b - a)}-2px)] max-w-[calc(${w(Math.max(b, next) - a)}-2px)] ${state.sectionIds.includes(s.id) ? `${this.mine.bg} text-(--ink)` : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'} ${this.others.sections.has(s.id) ? `ring-2 ring-inset ring-[${this.others.sections.get(s.id).color}]` : ''}`,
       });
     });
   }
@@ -497,7 +900,7 @@ export default class App {
     let room = (s, i, stop) => Math.max(s.b, Math.min(stop, ...sections.slice(i + 1).map(n => n.a).filter(u => u > s.a))) - s.a;
     v.sections = sections.map((s, i) => this.vm('sec' + s.id, {
       id: s.id, name: s.name, on: state.sectionIds.includes(s.id),
-      cls: `${bem('Sections-item', { s: s.name })} left-[${x(s.a)}] min-w-[${x(s.b - s.a)}] max-w-[${x(room(s, i, this.arrLen))}] ${state.sectionIds.includes(s.id) ? 'bg-(--yel) text-(--ink) z-10' : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'}`,
+      cls: `${bem('Sections-item', { s: s.name })} left-[${x(s.a)}] min-w-[${x(s.b - s.a)}] max-w-[${x(room(s, i, this.arrLen))}] ${state.sectionIds.includes(s.id) ? `${this.mine.bg} text-(--ink) z-10` : 'bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink)'} ${this.others.sections.has(s.id) ? `ring-2 ring-inset ring-[${this.others.sections.get(s.id).color}]` : ''}`,
     }));
 
     v.tracks = song.tracks.map(t => {
@@ -511,6 +914,8 @@ export default class App {
         let h = 24 / Math.max(3, pats.length);
         for (let c of mine) svg += rect(c.s, c.e - c.s, 6 + pats.indexOf(c.g) * h, h - 1, color[c.g]);
         for (let n of loose) svg += rect(n.s, n.d, 6 + ((hi - n.p) / Math.max(1, hi - lo)) * 21, 3, '#f1e8d2');
+        // The others' selected notes, in their colors, so it shows where they're working.
+        for (let n of t.notes) { let who = this.others.notes.get(n.id); if (who) svg += rect(n.s, n.d, 0, 4, who.color); }
         svg = `<svg viewBox="0 0 ${this.arrLen} 36" preserveAspectRatio="none" class="absolute inset-0 size-full" aria-hidden="true">${svg}</svg>`;
       } else {
         clips = t.clips.map(c => this.vm('clip' + c.id, {
@@ -520,6 +925,8 @@ export default class App {
       }
       return this.vm('t' + t.id, {
         id: t.id, name: t.name, svg, clips, empty: t.clips && !t.clips.length,
+        // Who else in the session has this track picked
+        who: this.others.people.filter(x => x.sel?.track === t.id).map(x => this.vm('who' + t.id + x.id, { label: x.label, cls: `bg-[${x.color}]` })),
         icon: `${ICONS[t.type]} ${sel ? 'text-(--red)' : 'text-(--dim)'}`,
         cls: `${bem('TracksList-track', { tr: t.name })} ${sel ? 'bg-(--scr2) font-semibold' : ''}`,
         nameCls: bem('TracksList-name', { tr: t.name }), laneCls: bem('TracksList-lane', { tr: t.name }), emptyCls: bem('TracksList-empty', { tr: t.name }),
@@ -809,18 +1216,38 @@ export default class App {
     if (!parts.length) return;
     await this.soundsReady();
     if (!same(this.picked, c)) return;
-    let e = this.audio(), { at } = this.state.next, end = at + this.nextLen, from = Math.max(0, at - this.bar), now = e.ctx.currentTime + 0.08, rate = this.rate;
+    let e = this.audio(), { at, len, style, track } = this.state.next, end = at + this.nextLen, from = Math.max(0, at - this.bar), now = e.ctx.currentTime + 0.08;
     this.events = null;
-    let around = this.playlist().filter(x => !x.clip && x.s >= from - 0.01 && x.s < end);
-    if (!around.some(x => x.s < at)) from = at;
-    for (let x of around) if (x.s >= from - 0.01) e.note(x.t, x.p, now + Math.max(0, x.s - from) / rate, x.v, Math.min(x.d, (x.s < at ? at : end) - x.s) / rate);
-    for (let { track, notes } of parts) {
-      let arp = track.arp?.on ? M.arpeggiate(notes.map((n, i) => ({ ...n, id: i })), track.arp) : notes;
-      for (let n of arp) e.note(track, n.p, now + (n.s - from) / rate, n.v, n.d / rate);
+    if (!this.playlist().some(x => !x.clip && x.s >= from - 0.01 && x.s < at)) from = at;
+    // Everything another page needs to play the same: the stretch, the chord, and the Chords panel's settings.
+    let tried = { chord: { root: c.root, kind: c.kind }, at, len, style, track, from, end };
+    this.playTry(tried, now);
+    if (this.session) {
+      let s = this.session;
+      this.clockReady().then(() => { if (this.session === s) this.shareTransport('try', from, this.sharedAt(now), tried); });
     }
-    this.tryTimer = setTimeout(() => { this.tryTimer = null; this.refresh(); d.update(); }, ((end - from) / rate + 0.2) * 1000);
+    this.tryTimer = setTimeout(() => { this.tryTimer = null; this.refresh(); d.update(); }, ((end - from) / this.rate + 0.2) * 1000);
     this.refresh();
     d.update();
+  }
+
+  // Plays a chord being tried: from `from` to `end` in ticks, starting at audio time t0. Nothing starts before `soon`:
+  // what's already gone by then is left out, and what's still sounding comes in late.
+  playTry({ chord, at, len, style, track, from, end }, t0, soon = t0) {
+    let was = this.state.next, parts;
+    this.state.next = { ...was, at, len, style, track };
+    try { parts = this.chordNotesFor(chord); } finally { this.state.next = was; }
+    let e = this.audio(), rate = this.rate;
+    let play = (t, p, s, v, dur) => {
+      let a = t0 + (s - from) / rate, b = a + dur;
+      if (b > soon) e.note(t, p, Math.max(a, soon), v, b - Math.max(a, soon));
+    };
+    this.events = null;
+    for (let x of this.playlist()) if (!x.clip && x.s >= from - 0.01 && x.s < end) play(x.t, x.p, Math.max(from, x.s), x.v, Math.min(x.d, (x.s < at ? at : end) - x.s) / rate);
+    for (let { track: t, notes } of parts) {
+      let arp = t.arp?.on ? M.arpeggiate(notes.map((n, i) => ({ ...n, id: i })), t.arp) : notes;
+      for (let n of arp) play(t, n.p, n.s, n.v, n.d / rate);
+    }
   }
 
   stopTrying() {
@@ -1062,16 +1489,25 @@ export default class App {
     for (let e of this.playlist()) if (e.clip && e.s < u) this.startClip(engine, e, time, (u - e.s) / this.rate);
   }
 
-  start() {
+  // anchor: { u, t }, to play tick u at audio time t, as a live session asks.
+  start(anchor) {
     if (this.tour && !this.tour.mayPlay()) return;
     this.stopTrying();
     this.stopStepping();
     let engine = this.audio(), { loop } = this.song;
-    if (loop.on && (this.pos >= loop.b || this.pos < loop.a)) this.pos = loop.a;
+    if (anchor) this.pos = anchor.u;
+    else if (loop.on && (this.pos >= loop.b || this.pos < loop.a)) this.pos = loop.a;
     else if (!this.state.recording && this.pos >= this.end) this.pos = 0;
     this.state.playing = true;
     Bridge.emit('transport', { op: 'play', at: this.pos });
-    this.next = { u: this.pos, t: engine.ctx.currentTime + MidiOut.lead(engine.ctx) };
+    this.next = anchor ? { ...anchor } : { u: this.pos, t: engine.ctx.currentTime + MidiOut.lead(engine.ctx) };
+    this.startedAt = performance.now();
+    this.drifted = 0;
+    // Shared once this page's audio clock can say when that is on everyone's clock (see clockReady).
+    if (this.session && !this.remote) {
+      let { u, t } = this.next, s = this.session;
+      this.clockReady().then(() => { if (this.session === s && this.state.playing) this.shareTransport('play', u, this.sharedAt(t)); });
+    }
     this.marks = [{ ...this.next, rate: this.rate }];
     this.joinClips(engine, this.next.u, this.next.t);
     this.pump();
@@ -1101,7 +1537,8 @@ export default class App {
         this.joinClips(engine, next.u, next.t);
       }
     }
-    while (this.marks.length > 1 && this.marks[1].t <= now) this.marks.shift();
+    // A second's worth is kept: what's heard is behind what's being worked out by however long the audio takes to come out.
+    while (this.marks.length > 1 && this.marks[1].t <= now - 1) this.marks.shift();
   }
 
   follow() {
@@ -1128,6 +1565,7 @@ export default class App {
     if (!this.state.playing) return;
     this.state.playing = false;
     Bridge.emit('transport', { op: 'stop', at: this.pos });
+    this.shareTransport('stop');
     clearInterval(this.timer);
     cancelAnimationFrame(this.raf);
     this.engine.stopAll();
@@ -1138,6 +1576,7 @@ export default class App {
   seek(u) {
     let was = this.state.playing && !this.state.recording;
     this.pos = Math.max(0, u);
+    if (!was) this.shareTransport('seek');
     if (was) {
       clearInterval(this.timer);
       cancelAnimationFrame(this.raf);
@@ -1203,6 +1642,7 @@ export default class App {
     let e = this.audio();
     if (this.track.inst && !SoundFont.ready(this.track.inst)) this.soundsReady();
     this.held.set(p, { voice: e.note(this.track, p, e.ctx.currentTime, v), u: this.pos, v, track: this.track.id, place });
+    this.shareTransport('on', this.pos, undefined, { track: this.track.id, p, v });
   }
 
   noteOff(p) {
@@ -1210,6 +1650,7 @@ export default class App {
     if (!h) return;
     this.held.delete(p);
     h.voice.release(this.engine.ctx.currentTime);
+    this.shareTransport('off', this.pos, undefined, { track: h.track, p });
     let track = this.song.tracks.find(t => t.id === h.track);
     if (!track || !(this.state.recording || h.place)) return;
     let s = Math.round(h.u / this.snap) * this.snap, end = Math.round(this.pos / this.snap) * this.snap, len = Math.max(this.snap, end - s);
@@ -1221,6 +1662,7 @@ export default class App {
         if (this.stepping) {
           this.stopStepping();
           this.pos = this.placedEnd;
+          this.shareTransport('seek');
           this.reveal(this.pos);
         }
         this.placedEnd = 0;
@@ -1313,8 +1755,10 @@ export default class App {
     frame();
   }
 
+  // Wherever the playhead was run to, it's where it is for everyone in a live session too.
   stopStepping() {
     cancelAnimationFrame(this.stepRaf);
+    if (this.stepping && !this.state.playing) this.shareTransport('seek');
     this.stepping = null;
   }
 
@@ -1356,7 +1800,7 @@ export default class App {
     this.media.set(id, ready);
     let track = this.song.tracks.find(t => t.id === trackId && t.type === kind);
     track ||= newTrack(this.song, kind, kind === 'audio' ? 'Audio' : 'Video');
-    let clip = { id: this.song.next++, media: id, name: file.name, s: Math.max(0, Math.round(at)), secs: ready.secs };
+    let clip = { id: G.newId(), media: id, name: file.name, s: Math.max(0, Math.round(at)), secs: ready.secs };
     track.clips.push(clip);
     this.state.trackId = track.id;
     this.select([], null);
@@ -1373,6 +1817,11 @@ export default class App {
         try {
           let blob = await Media.load(c.media);
           if (blob) this.media.set(c.media, await Media.prepare(blob, (this.engine ||= new Engine(new AudioContext())).ctx));
+          // A peer gets the session's recordings and videos from the master, once.
+          else if (this.isPeer && !this.asked.has(c.media)) {
+            this.asked.add(c.media);
+            this.session.askMedia(c.media);
+          }
         } catch (err) { console.error('Could not restore', c.name, err); }
       }
     }
@@ -1583,7 +2032,7 @@ export default class App {
         if (dp) G.transpose(song, sel, p => this.state.scaleOnly && this.track.type === 'synth' ? this.scaleShift(p, dp, key) : p + dp);
       });
       if (dp && pitchChanged && lead) this.audition(this.track, lead.p + dp);
-    }, moved => { if (moved) this.commit(); });
+    }, moved => { if (moved) this.commit('user', this.state.scaleOnly && this.track.type === 'synth' ? {} : { pitch: 'semis' }); });
   }
 
   // Moves by about dp semitones, landing in the key if it started there.
@@ -1645,7 +2094,7 @@ export default class App {
     G.copyStretch(song, s.a, s.b, at, s.name);
     let base = s.name.replace(/ \d+$/, ''), names = song.sections.map(x => x.name), i = 2;
     while (names.includes(`${base} ${i}`)) i++;
-    let made = { id: song.next++, name: name || `${base} ${i}`, a: at, b: at + len };
+    let made = { id: G.newId(), name: name || `${base} ${i}`, a: at, b: at + len };
     song.sections.push(made);
     return made;
   }
@@ -1655,6 +2104,7 @@ export default class App {
   }
 
   onKey = ev => {
+    if (this.state.askName) return;
     if (ev.target.closest?.('input:not([type=checkbox]), select, textarea, dialog')) return;
     let a = this.actions, k = ev.key.toLowerCase(), mod = ev.ctrlKey || ev.metaKey;
     let run = (name, ...args) => { ev.preventDefault(); post('app.' + name, ...args); };
@@ -1733,6 +2183,9 @@ export default class App {
       else Bridge.start(this.harness, this.onBridge);
       this.onBridge();
       if (this.song.tracks.some(t => t.clips?.length)) this.restoreMedia();
+      // A session link opens the session; a session this browser was hosting before a reload carries on.
+      if (!touring && parseLink(location.hash)) this.joinSession(location.hash).catch(err => console.error(err));
+      else if (!touring && hosted()) this.hostSession().catch(err => console.error(err));
     },
 
     quit: () => {
@@ -1745,6 +2198,7 @@ export default class App {
       this.halt();
       this.tour?.quit();
       Bridge.stop();
+      this.session?.disconnect();
     },
 
     // For bound fields: lets the binding store its new value first.
@@ -1850,6 +2304,27 @@ export default class App {
     // The Bridge menu
     toggleBridge: () => Bridge.toggle(),
 
+    /* Live sessions */
+
+    startSession: () => this.hostSession().catch(() => {}),
+    submitName: () => {
+      let name = this.state.nameDraft.trim().slice(0, 40);
+      if (!name || !this.state.askName) return;
+      try { store.setItem(NAME, name); } catch (err) { console.warn('Not saved', err); }
+      this.state.askName = false;
+      this.named?.(name);
+    },
+    endSession: () => this.leaveSession(),
+    copySessionLink: async kind => {
+      let link = this.state.session?.links?.[kind];
+      if (!link) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        this.say(kind === 'edit' ? 'Copied the link to edit the song with you.' : 'Copied the link to listen along.');
+      } catch (err) { this.say("This browser didn't let Sin copy the link. Select it and copy it by hand."); }
+      d.update();
+    },
+
     // The tour's bar
     tourGo: () => this.tour.go(),
     tourPause: () => this.tour.pause(),
@@ -1869,7 +2344,7 @@ export default class App {
       if (!on || b <= a) [a, b] = [Math.floor(this.pos / this.bar) * this.bar, Math.floor(this.pos / this.bar) * this.bar + this.bar];
       let names = new Set(this.song.sections.map(x => x.name)), n = this.song.sections.length + 1;
       while (names.has(`Section ${n}`)) n++;
-      let s = { id: this.song.next++, name: `Section ${n}`, a, b };
+      let s = { id: G.newId(), name: `Section ${n}`, a, b };
       this.song.sections.push(s);
       this.commit();
       this.actions.pickSection(s.id);
@@ -2276,7 +2751,10 @@ export default class App {
       this.state.chordSel = { a: at, b: at + len };
       this.nextAt(at + len);
       this.commit();
-      if (!this.state.playing) this.pos = at + len;
+      if (!this.state.playing) {
+        this.pos = at + len;
+        this.shareTransport('seek');
+      }
       this.reveal(at + len);
       this.refresh();
       this.say(`Added ${name}. Undo takes it back.`);
@@ -2315,7 +2793,7 @@ export default class App {
 
     // Click a written note to select it, with Shift to add to the selection or take away from it.
     scoreDown: ev => {
-      let id = +ev.target.closest?.('[data-note]')?.dataset.note, add = ev.shiftKey;
+      let id = ev.target.closest?.('[data-note]')?.dataset.note, add = ev.shiftKey;
       if (ev.button) return;
       let ids = add ? new Set(this.sel) : new Set();
       if (id) ids[add && ids.has(id) ? 'delete' : 'add'](id);
@@ -2369,7 +2847,9 @@ export default class App {
 
     transpose: n => {
       let inKey = this.state.stayInKey && this.track?.type === 'synth' && Math.abs(n) < 12, { key } = this.song;
+      if (!inKey) this.hint = { pitch: 'semis' };
       this.edit((song, sel) => G.transpose(song, sel, p => (inKey ? M.stepInScale(p, key, n) : p + n)));
+      this.hint = null;
       let first = this.track?.notes?.find(x => this.sel.has(x.id));
       if (first) this.audition(this.track, first.p);
     },

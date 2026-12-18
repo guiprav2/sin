@@ -18,6 +18,7 @@ Sin runs in the browser. Write a riff once and have every copy follow your edits
   - [Part 5: The score and the next chord](#part-5-the-score-and-the-next-chord)
   - [Part 6: One bar becomes a whole song](#part-6-one-bar-becomes-a-whole-song)
 - [The harness bridge: jamming with an agent](#the-harness-bridge-jamming-with-an-agent)
+- [Live sessions: one song, several people](#live-sessions-one-song-several-people)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Good to know](#good-to-know)
 - [Find your way around the code](#find-your-way-around-the-code)
@@ -472,6 +473,31 @@ agent  ── HTTP ──>  bin/bridge.mjs  ── WebSocket ──>  Sin in you
 
 To add an operation, add an entry to `lib/harness.js`. It shows up in `ops` by itself.
 
+## Live sessions: one song, several people
+
+Press **Share → Start a live session**, and send the links it gives you:
+
+- **Copy edit link**: whoever opens it can change the song with you.
+- **Copy listen link**: whoever opens it hears and watches the song as it changes, but can't edit it.
+
+Guests give their name before they join. Everyone sees what the others have selected, notes and sections, outlined in each person's color with their name next to it (and "You" next to your own), and a colored dot on the track each of them has picked.
+
+Everyone hears the song on their own computer, and playback is shared: play, pause, stop, the loop and moving the playhead happen for everyone, and so do the keys someone plays (the letter keys, the on-screen piano or a MIDI keyboard) and the chords someone tries in the Chords panel. Playback stays roughly together, not sample-exact: a page that drifts more than about 150 ms off is brought back. Every change to the song shows up for everyone. Those with the listen link follow along and hear everything, but their own playing and playback stay on their computer. **Each person's undo takes back only their own changes**, wherever things have moved since: if someone moves a note you added and you undo, your note goes, and redo brings it back where they left it. Moves add up instead of overwriting each other, and a knob or a name that someone else has changed since is left alone.
+
+The page that started the session is its host. It holds the song and saves it, and **its own song is the session's song**. A guest's own song stays safe in their browser and comes back when they press **Leave the session**, or when the host ends it. Reloading the host page carries on the same session with the same links. Guests who need a copy can save a song file while they're in. Imported audio and video go from the host to guests by themselves; SoundFonts the host added by hand don't.
+
+Agents can join too. On a guest's page, every harness operation that changes the song goes to the host and answers once the host has applied it. The `session.*` operations start, join and leave sessions.
+
+### How it's kept safe
+
+The edit link holds a **write key** that the host makes when it starts the session. A guest never sends the key: every change it sends is a JWT (HS256) signed with it, and the host applies only changes it can check against the key, each once. The listen link has no key, so there's nothing to sign with, whatever a guest's page claims. Both links also hold the fingerprint of the **host's own key**: the host proves who it is by signing a challenge from each guest, so nobody else in the room can pose as the host. Guests connect to each other through public signaling relays, and from then on talk to the host directly (WebRTC, through [Trystero](https://github.com/dmotz/trystero) 0.24.0). The relays only see encrypted offers.
+
+**Anyone with the edit link can edit, and anyone with either link can listen.** Share them like you would a password, and end the session to shut it.
+
+### How it works
+
+Sin keeps every change as operations (`lib/ops.js`): what was added and removed, by id, how far notes moved (in ticks, in semitones or in steps of the key) and which values were set. Undo and redo don't go back to a saved copy of the song: they work out new operations against the song as it is now. Playback messages carry the tick and the moment it's heard on the host's clock, which each guest measures against its own, and they're signed like changes. A tried chord goes as one message with its stretch and the Chords panel's settings, so every page plays the same notes. A guest doesn't change its song itself. Its changes, undos and agent operations are sent to the host as commands, and are shown on the guest's screen until the host's next update confirms them. After any change to the song, whoever made it, the host sends every guest what changed, along with the commands that were in it.
+
 ## Keyboard shortcuts
 
 On a Mac, use Cmd for Ctrl.
@@ -507,6 +533,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 - **Song files don't include media.** Imported audio, video and your own SoundFonts stay in the browser you added them to.
 - **Autosave keeps one song.** Save a song file before starting another.
 - **Undo history** is cleared when the page reloads.
+- **Live sessions need the host's page open.** When the host closes it, guests wait for it to come back.
 - **Microphone and MIDI recording** haven't been tested on real hardware yet.
 - **Tempo and key** apply to the whole song.
 
@@ -534,6 +561,8 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `lib/media.js` | Audio and video files |
 | `bin/start.mjs` | `npm start`: serves Sin and starts the bridge |
 | `lib/harness.js`, `lib/bridge.js`, `bin/` | The harness bridge |
+| `lib/ops.js` | Changes as operations: undo and redo, and what goes between the pages of a live session |
+| `lib/session.js` | Live sessions: links, keys, and talking to the host |
 | `soundfonts/` | The included SoundFonts and their licenses |
 
 Changing Sin's own code with an agent? Have it read [AGENTS.md](AGENTS.md) first. Sin is built with [Webfoundry](https://www.webfoundry.app), and AGENTS.md covers its page format, though you don't need Webfoundry to run Sin.
