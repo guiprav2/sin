@@ -405,6 +405,15 @@
                       <span class="block size-2.5 shrink-0 rounded-full" wf-class="{{x.cls}}"></span
                       ><span class="max-w-48 truncate">{{x.label}}</span
                       ><span class="text-(--mute) text-xs">{{x.rw ? 'can edit' : 'listening'}}</span>
+                      <button
+                        wf-if="x.removable"
+                        wf-onclick="post('app.removePerson', x.id)"
+                        wf-title="'Take ' + x.label + ' out of the session'"
+                        class="ml-auto h-6 rounded px-2 text-xs text-(--mute) hover:bg-(--key) hover:text-black cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ShareMenu-remove"
+                        value=""
+                      >
+                        Remove
+                      </button>
                     </li>
                   </ul>
                   <p class="mt-1 text-(--mute)">
@@ -428,6 +437,14 @@
                     </button>
                   </div>
                   <button
+                    wf-if="state.app.session?.met"
+                    wf-onclick="post('app.newEditLink')"
+                    wf-title="'Make a new edit link. People who joined with the old one can only listen from then on.'"
+                    class="mt-3 mr-2 h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold ShareMenu-newEditLink"
+                    value=""
+                  >
+                    New edit link</button
+                  ><button
                     wf-onclick="post('app.endSession')"
                     class="mt-3 h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold ShareMenu-end"
                     value=""
@@ -530,13 +547,22 @@
               class="min-h-[6.25rem] max-h-[25vh] flex flex-col rounded-md bg-(--scr) text-(--ivory) relative select-none Arrangement"
             >
               <div class="shrink-0 flex h-6 text-xs">
-                <div class="menu relative w-40 shrink-0">
+                <div class="menu relative w-40 shrink-0 flex">
                   <button
                     wf-onclick="post('app.toggleMenu','track')"
-                    class="size-full text-left px-3 text-(--dim) hover:text-white cursor-pointer TrackMenu-button"
+                    class="h-full flex-1 min-w-0 truncate text-left px-3 text-(--dim) hover:text-white cursor-pointer TrackMenu-button"
                     value=""
                   >
-                    <i class="nf nf-fa-plus" aria-hidden="true"></i> Add track
+                    <i class="nf nf-fa-plus" aria-hidden="true"></i> Add track</button
+                  ><button
+                    wf-title="state.app.v.eqAllTip"
+                    aria-label="Hear the song with or without every track's EQ"
+                    wf-onclick="post('app.toggleEqBypass')"
+                    class="h-full shrink-0 px-1.5 mr-1.5 font-semibold cursor-pointer hover:bg-(--line) rounded-sm focus-visible:outline-2 focus-visible:outline-(--red) TracksList-eqAll"
+                    wf-class="{{state.app.v.eqAllCls}}"
+                    value=""
+                  >
+                    {{state.app.v.eqAllText}}
                   </button>
                   <div
                     wf-if="state.app.menu==='track'"
@@ -700,7 +726,16 @@
                       wf-onclick="post('app.toggleSolo',t.id)"
                       value=""
                     >
-                      S
+                      S</button
+                    ><button
+                      wf-title="t.eqTip"
+                      aria-label="EQ"
+                      class="h-6 px-1 ml-1 rounded-sm text-[11px] font-semibold cursor-pointer"
+                      wf-class="{{t.eq}}"
+                      wf-onclick="post('app.openEq',t.id)"
+                      value=""
+                    >
+                      EQ
                     </button>
                   </div>
                   <div
@@ -2066,6 +2101,16 @@
                   ><span class="truncate">Solo</span>
                 </button>
                 <button
+                  title="Shape this track's tone with an equalizer"
+                  wf-onclick="post('app.openEq',state.app.trackId)"
+                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-eq"
+                  wf-class="{{state.app.v.eq ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
+                  value=""
+                >
+                  <i class="nf nf-fa-sliders w-4 shrink-0 text-center" aria-hidden="true"></i
+                  ><span class="truncate">EQ</span>
+                </button>
+                <button
                   wf-if="state.app.v.track?.notes?.length"
                   title="Ctrl+A"
                   wf-onclick="post('app.selectAll')"
@@ -2829,6 +2874,166 @@
           </div>
         </div>
       </div>
+      <section
+        wf-if="state.app.v.eq"
+        id="eqEditor"
+        role="dialog"
+        aria-label="Equalizer"
+        class="fixed z-[55] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(680px,calc(100vw-24px))] max-h-[calc(100vh-24px)] overflow-y-auto p-4 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line) EqEditor"
+        hidden=""
+      >
+        <div class="flex items-center gap-2">
+          <h2 class="flex-1 min-w-0 max-w-96 truncate text-lg font-semibold EqEditor-title">
+            {{state.app.v.eq.title}}
+          </h2>
+          <button
+            wf-title="state.app.v.eqAllTip"
+            wf-onclick="post('app.toggleEqBypass')"
+            class="h-8 px-3 rounded cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-bypass"
+            wf-class="{{state.app.eqBypass ? 'bg-(--line) text-[#72bcd4]' : 'bg-(--line) text-(--dim) hover:text-white'}}"
+            value=""
+          >
+            No EQ</button
+          ><button
+            title="Turn this track's EQ on or off, keeping its settings"
+            wf-onclick="post('app.eqPower')"
+            class="h-8 px-3 rounded font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red)"
+            wf-class="{{state.app.v.eq.onCls}}"
+            value=""
+          >
+            {{state.app.v.eq.onText}}</button
+          ><button
+            title="Close"
+            aria-label="Close the EQ"
+            wf-onclick="post('app.closeEq')"
+            class="size-8 rounded text-(--dim) hover:bg-(--line) hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-close"
+            value=""
+          >
+            <i class="nf nf-fa-times" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-2 min-w-0"
+            ><span class="text-(--dim)">Preset</span
+            ><select
+              id="eqPreset"
+              wf-value="state.app.v.eq.choice"
+              wf-onchange="post('app.eqPickName', event.target.value)"
+              class="h-8 max-w-60 px-2 rounded bg-(--scr2) border border-(--line) text-(--ivory) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-preset"
+            >
+              <option>No EQ</option>
+              <option>This track's own settings</option>
+              <optgroup label="Built in">
+                <option wf-map="p of state.app.v.eqFactory">{{p.name}}</option>
+              </optgroup>
+              <optgroup label="Saved in this song">
+                <option wf-map="p of state.app.v.eqMine">{{p.name}}</option>
+              </optgroup>
+            </select></label
+          ><button
+            wf-if="state.app.v.eq.edited"
+            title="Put this built-in preset back to how it came, on every track that uses it"
+            wf-onclick="post('app.eqReset')"
+            class="h-8 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-reset"
+            value=""
+          >
+            Factory reset</button
+          ><button
+            wf-if="state.app.v.eq.factory || state.app.v.eq.mine"
+            title="Keep how it sounds as this track's own settings, so changes here stop reaching other tracks"
+            wf-onclick="post('app.eqDetach')"
+            class="h-8 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-detach"
+            value=""
+          >
+            Make it this track's own</button
+          ><button
+            wf-if="state.app.v.eq.has"
+            title="Every band back to doing nothing"
+            wf-onclick="post('app.eqFlat')"
+            class="h-8 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-flat"
+            value=""
+          >
+            Flat
+          </button>
+        </div>
+        <p class="mt-2 max-h-10 overflow-hidden line-clamp-2 text-sm text-(--dim) EqEditor-about">
+          {{state.app.v.eq.about}}
+        </p>
+        <div
+          id="eqCurve"
+          title="Drag a point: across for its frequency, up and down for its gain"
+          class="mt-2 rounded bg-(--scr2) touch-none cursor-grab select-none EqEditor-curve"
+          wf-onpointerdown="post('app.eqDown', event)"
+          wf-innerhtml="state.app.v.eq.svg"
+        ></div>
+        <div class="mt-3 grid grid-cols-7 gap-1 EqEditor-bands">
+          <div
+            wf-map="b of state.app.v.eq.bands"
+            class="min-w-0 flex flex-col items-center gap-1"
+            wf-class="{{b.cls}}"
+          >
+            <span class="max-w-full flex items-center gap-1 text-xs font-semibold truncate"
+              ><span class="block size-2 min-h-0 shrink-0 rounded-full" wf-class="{{b.dot}}"></span
+              >{{b.label}}</span
+            >
+            <div
+              wf-map="k of b.knobs"
+              class="w-14 shrink-0 flex flex-col items-center text-xs leading-tight touch-none cursor-ns-resize rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red)"
+              wf-class="{{k.cls}}"
+              tabindex="0"
+              role="slider"
+              wf-title="k.tip"
+              wf-onpointerdown="post('app.knobDown',event,k.dev,k.id)"
+              wf-onkeydown="post('app.knobKey',event,k.dev,k.id)"
+              wf-ondblclick="post('app.knobReset',k.dev,k.id)"
+            >
+              <div class="size-11" wf-innerhtml="k.svg"></div>
+              <span class="font-medium max-w-14 truncate">{{k.label}}</span
+              ><span class="text-(--dim) tabular-nums max-w-14 truncate">{{k.value}}</span>
+            </div>
+          </div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            maxlength="40"
+            placeholder="Name for a new preset"
+            wf-value="state.app.eqName"
+            wf-onkeydown="event.key === 'Enter' &amp;&amp; post('app.eqSave')"
+            class="flex-1 min-w-40 h-8 px-2 rounded bg-(--scr2) border border-(--line) text-(--ivory) focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-name"
+          /><button
+            title="Save these settings as a preset of this song's, to use on other tracks"
+            wf-onclick="post('app.eqSave')"
+            class="h-8 px-3 rounded bg-(--ivory) text-(--ink) font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) EqEditor-save"
+            value=""
+          >
+            Save as preset
+          </button>
+        </div>
+        <div wf-if="state.app.v.eq.mine" class="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            maxlength="40"
+            wf-placeholder="'Rename ' + state.app.v.eq.name"
+            wf-value="state.app.eqRename"
+            wf-onkeydown="event.key === 'Enter' &amp;&amp; post('app.eqRenamePreset')"
+            class="flex-1 min-w-40 h-8 px-2 rounded bg-(--scr2) border border-(--line) text-(--ivory) focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-rename"
+          /><button
+            wf-onclick="post('app.eqRenamePreset')"
+            class="h-8 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-renameButton"
+            value=""
+          >
+            Rename</button
+          ><button
+            title="Remove this preset. Tracks that use it keep how it sounds, as their own settings"
+            wf-onclick="post('app.eqRemovePreset')"
+            class="h-8 px-3 rounded bg-(--line) hover:bg-[#f0523f] hover:text-(--ink) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-removePreset"
+            value=""
+          >
+            Remove preset
+          </button>
+        </div>
+      </section>
       <div
         wf-if="state.app.askName"
         class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 NameAsk"

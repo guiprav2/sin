@@ -406,6 +406,10 @@ Every part of the page has a semantic class, `Block-element--modifiers`. Names i
 | `PianoRoll-key--n60`, `PianoRoll-bar--b5`, `PianoRoll-copy--priff-t64` | A piano key, a bar number, a pattern bar above the notes |
 | `Pattern-reverse`, `Pattern-cropStart--crop`, `PatternList-item--priff` | Pattern controls, which show while a copy is selected |
 | `Filter-knob--cutoff`, `Osc1-wave--saw`, `Arpeggiator-mode--up` | Rack controls, which show for the selected track's kind |
+| `TracksList-eq--trlead`, `TrackActions-eq` | A track's EQ button, in its row and in the side panel |
+| `TracksList-eqAll`, `EqEditor-bypass` | Hearing the song without any EQ, to compare |
+| `EqEditor-preset`, `EqEditor-power`, `EqEditor-reset`, `EqEditor-save`, `EqEditor-curve` | The EQ editor, which opens for the selected track when pointed at (or `eq.open` another) |
+| `EqEditor-point--mid`, `EqEditor-band--hp`, `EqEditor-knob--mid-gain` | A band's point on the curve, its column, and its knobs (`freq`, `gain`, `width` or `slope`) |
 
 ### Over HTTP
 
@@ -473,6 +477,17 @@ agent  ── HTTP ──>  bin/bridge.mjs  ── WebSocket ──>  Sin in you
 
 To add an operation, add an entry to `lib/harness.js`. It shows up in `ops` by itself.
 
+## EQ: shaping each track's tone
+
+Every track has an **EQ** button next to M and S, and one in the side panel. It opens the EQ editor for that track. The editor has seven bands: low cut, low shelf, three bells, high shelf and high cut. Drag a point on the curve (across for frequency, up and down for gain), or turn the knobs under it. Double-click a knob to reset it. **On/Off** bypasses the EQ and keeps its settings.
+
+- **Presets:** pick one of the 20 built in, or type a name and **Save as preset** to use the same settings on other tracks in this song.
+- **A preset is one thing wherever it's used,** like a pattern. Change it on one track and every track using it changes. **Make it this track's own** keeps the sound but stops changes from reaching the others.
+- **Built-in presets** you've changed say "(changed)", and **Factory reset** puts them back on every track that uses them. Presets you saved can be renamed or removed. Tracks using a removed preset keep how it sounded.
+- **To hear what the EQ does,** press **No EQ** above the track names (or in the editor). While it's light blue, every track plays without its EQ; press it again to bring the EQ back. Only you hear the difference: the song doesn't change, and exports keep the EQ. Tracks with an EQ show their **EQ** button in light blue.
+- Exports play the EQ. In a live session, everyone who can edit can change any track's EQ, and everyone hears it.
+- For agents: `eq.presets`, `eq.get`, `eq.set` (pick a preset, change bands, turn it on or off), `eq.save`, `eq.preset.set`, `eq.preset.reset`, `eq.preset.remove`, `eq.open`, `eq.close` and `eq.bypass`. See `node bin/sin.mjs ops`.
+
 ## Live sessions: one song, several people
 
 Press **Share → Start a live session**, and send the links it gives you:
@@ -484,15 +499,19 @@ Guests give their name before they join. Everyone sees what the others have sele
 
 Everyone hears the song on their own computer, and playback is shared: play, pause, stop, the loop and moving the playhead happen for everyone, and so do the keys someone plays (the letter keys, the on-screen piano or a MIDI keyboard) and the chords someone tries in the Chords panel. Playback stays roughly together, not sample-exact: a page that drifts more than about 150 ms off is brought back. Every change to the song shows up for everyone. Those with the listen link follow along and hear everything, but their own playing and playback stay on their computer. **Each person's undo takes back only their own changes**, wherever things have moved since: if someone moves a note you added and you undo, your note goes, and redo brings it back where they left it. Moves add up instead of overwriting each other, and a knob or a name that someone else has changed since is left alone.
 
-The page that started the session is its host. It holds the song and saves it, and **its own song is the session's song**. A guest's own song stays safe in their browser and comes back when they press **Leave the session**, or when the host ends it. Reloading the host page carries on the same session with the same links. Guests who need a copy can save a song file while they're in. Imported audio and video go from the host to guests by themselves; SoundFonts the host added by hand don't.
+The page that started the session is its host. It holds the song and saves it, and **its own song is the session's song**. A guest's own song stays safe in their browser and comes back when they press **Leave the session**, or when the host ends it. Reloading the host page carries on the same session with the same links, and a guest who reloads joins again as before, under the same name.
+
+The host can take someone out of the session with **Remove** next to their name. They could come back from a new page with their link, so to keep someone from editing, press **New edit link** (it shows once someone has joined): the old edit link stops working, and those who joined with it can only listen until they get the new one. The listen link stays the same. Guests who need a copy can save a song file while they're in. Imported audio and video go from the host to guests by themselves; SoundFonts the host added by hand don't.
 
 Agents can join too. On a guest's page, every harness operation that changes the song goes to the host and answers once the host has applied it. The `session.*` operations start, join and leave sessions.
 
 ### How it's kept safe
 
-The edit link holds a **write key** that the host makes when it starts the session. A guest never sends the key: every change it sends is a JWT (HS256) signed with it, and the host applies only changes it can check against the key, each once. The listen link has no key, so there's nothing to sign with, whatever a guest's page claims. Both links also hold the fingerprint of the **host's own key**: the host proves who it is by signing a challenge from each guest, so nobody else in the room can pose as the host. Guests connect to each other through public signaling relays, and from then on talk to the host directly (WebRTC, through [Trystero](https://github.com/dmotz/trystero) 0.24.0). The relays only see encrypted offers.
+The edit link holds a **write key** that the host makes when it starts the session. A guest never sends the key: every change it sends is a JWT (HS256) signed with it, and the host applies only changes it can check against the key, each once. The listen link has no key, so there's nothing to sign with, whatever a guest's page claims. A signed change is good for five minutes, once, even across a reload of the host page. Once a guest has joined, the key leaves the address bar (it's kept for that tab only, so a reload still works), so sharing your screen doesn't give it away. Both links also hold the **host's public key**, and the host signs every message it sends, for the one guest it's for, numbered so it can't be replayed: guests can send each other anything, but nobody can pose as the host or feed anyone a song.
 
-**Anyone with the edit link can edit, and anyone with either link can listen.** Share them like you would a password, and end the session to shut it.
+Whatever a song holds, from a file or from someone in a session, is checked before it's drawn: colors must be colors and note ids plain ids, so a song can't run code in anyone's page. The host checks what guests send it (selections, playback, names), sends media only if the song uses it, and answers each guest's requests for the whole song at most every 2 seconds. Trystero is kept in `lib/vendor/`, so no code is loaded from elsewhere. Guests connect to each other through public signaling relays, and from then on talk to the host directly (WebRTC, through [Trystero](https://github.com/dmotz/trystero) 0.24.0). The relays only see encrypted offers.
+
+**Anyone with the edit link can edit, and anyone with either link can listen.** Share them like you would a password. Make a new edit link to shut out editors, and end the session to shut it for everyone.
 
 ### How it works
 
@@ -556,6 +575,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `lib/nextchord.js` | Ideas for the next chord, voice leading, and the circle of fifths |
 | `lib/score.js` | The written score: spelling, rhythm, voices and drawing (symbols from `lib/vendor/bravura`) |
 | `lib/engine.js` | Synth, drums, mixer and effects |
+| `lib/eq.js` | Track EQs: bands, the 20 built-in presets, and which preset a track plays |
 | `lib/soundfont.js` | SF2 and SF3 loading and playback |
 | `lib/song.js` | Song format and the demo song |
 | `lib/media.js` | Audio and video files |

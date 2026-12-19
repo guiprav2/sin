@@ -7,14 +7,15 @@ import * as Bridge from '../lib/bridge.js';
 import * as MidiOut from '../lib/midi-out.js';
 import { harness } from '../lib/harness.js';
 import { diff, redo as redoOps, run as runOps, undo as undoOps } from '../lib/ops.js';
-import { Session, hosted, parseLink } from '../lib/session.js';
+import { Session, hosted, parseLink, viewLink } from '../lib/session.js';
 import * as SoundFont from '../lib/soundfont.js';
-import { BEAT, blank, demo, newInst, newTrack, upgrade } from '../lib/song.js';
+import { BEAT, blank, clean, demo, newInst, newTrack, safeColor, upgrade } from '../lib/song.js';
 import { Tips, bem, touched } from '../lib/tips.js';
 import { KIND_NAMES, chordName, outline, outsiders, parseChord, pin, roles, rootName, same, timeline, toneNames, tones } from '../lib/harmony.js';
 import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
 import * as Counterpoint from '../lib/counterpoint.js';
 import * as Follow from '../lib/follow.js';
+import * as EQ from '../lib/eq.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 import { OFF, store, touring } from '../lib/tour/mode.js';
@@ -38,6 +39,11 @@ let KEY_ROWS = [
   ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'],
 ];
 let STORAGE = 'sin.song', SCORE = 'sin.score', NAME = 'sin.name';
+// The session this tab joined, with its write key and the name given: kept for the tab only, so a reload joins it
+// again as before, while the address bar shows only the listen link.
+let JOINED = 'sin.joined';
+let joined = () => { try { return JSON.parse(sessionStorage.getItem(JOINED)); } catch { return null; } };
+let keepJoined = x => { try { x ? sessionStorage.setItem(JOINED, JSON.stringify(x)) : sessionStorage.removeItem(JOINED); } catch (err) { console.warn('Not kept', err); } };
 let ROLES = 'sin.roles', ROLE_COLORS = { root: '#f5cf45', third: '#8fce6a', fifth: '#f1e8d2', seventh: '#b9a6f2', passing: '#72bcd4', tension: '#f0523f' };
 // What a note is colored as. The notes that stand in for a third or a seventh share its color.
 let roleOf = r => r && (r.role !== 'chord' ? r.role : { second: 'third', fourth: 'third', sixth: 'seventh' }[r.part] || r.part);
@@ -84,6 +90,40 @@ let KNOBS = {
   out: [{ id: 'vol', label: 'Volume', ...unit, def: 0.8 }, { id: 'dly', label: 'Delay', ...unit, def: 0 }, { id: 'rev', label: 'Reverb', ...unit, def: 0.1 }],
 };
 
+// The EQ editor's knobs, by band (eq-hp, eq-low, ...): frequency, and gain and width where the band has them.
+let hz = v => (v < 1000 ? Math.round(v) + ' Hz' : +(v / 1000).toFixed(v < 10000 ? 2 : 1) + ' kHz');
+let EQ_KNOBS = Object.fromEntries(EQ.BANDS.map(b => ['eq-' + b.id, [
+  { id: 'f', label: 'Freq', ...log(b.min, b.max), fmt: v => ((b.id === 'hp' && v <= 20) || (b.id === 'lp' && v >= 20000) ? 'Off' : hz(v)), def: EQ.FLAT[b.id].f },
+  ...('g' in EQ.FLAT[b.id] ? [{ id: 'g', label: 'Gain', ...lin(-EQ.GAIN, EQ.GAIN, 0.5), fmt: v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} dB`, def: 0 }] : []),
+  ...('q' in EQ.FLAT[b.id] ? [{ id: 'q', label: b.type === 'peaking' ? 'Width' : 'Slope', ...log(EQ.Q.min, EQ.Q.max), fmt: v => 'Q ' + v.toFixed(2), def: EQ.FLAT[b.id].q }] : []),
+]]));
+let EQ_NONE = 'No EQ', EQ_OWN = "This track's own settings";
+let EQ_COLORS = { hp: '#a3a7a0', low: '#f0523f', lm: '#f5a623', mid: '#f5cf45', hm: '#8fce6a', high: '#72bcd4', lp: '#b9a6f2' };
+// The curve's frame: 20 Hz to 20 kHz across, ±24 dB up and down.
+let EQW = 560, EQH = 200, EQDB = 24;
+let eqX = f => (Math.log10(f / 20) / 3) * EQW, eqF = x => 20 * 1000 ** clamp(x / EQW, 0, 1);
+let eqY = g => EQH / 2 - (clamp(g, -EQDB, EQDB) / EQDB) * (EQH / 2 - 8), eqG = y => ((EQH / 2 - y) / (EQH / 2 - 8)) * EQDB;
+let EQ_FREQS = Array.from({ length: 160 }, (_, i) => 20 * 1000 ** (i / 159));
+
+function eqSvg(bands, on) {
+  let grid = '', line = (x1, y1, x2, y2, c = '#3d4340') => `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="1"></line>`;
+  let label = (x, y, t, anchor = 'start') => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="#7d837e" font-size="10" text-anchor="${anchor}">${t}</text>`;
+  for (let f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) grid += line(eqX(f), 0, eqX(f), EQH) + label(eqX(f) + 3, EQH - 4, f < 1000 ? f : f / 1000 + 'k');
+  for (let g of [-12, 12]) grid += line(0, eqY(g), EQW, eqY(g)) + label(3, eqY(g) - 3, (g > 0 ? '+' : '') + g + ' dB');
+  grid += line(0, eqY(0), EQW, eqY(0), '#5a605c');
+  let db = EQ.response(bands, EQ_FREQS), path = EQ_FREQS.map((f, i) => `${i ? 'L' : 'M'}${eqX(f).toFixed(1)} ${eqY(db[i]).toFixed(1)}`).join('');
+  let fill = `<path d="${path}L${EQW} ${eqY(0)}L0 ${eqY(0)}Z" fill="${on ? '#f5cf45' : '#a3a7a0'}" fill-opacity="0.12"></path>`;
+  let curve = `<path d="${path}" fill="none" stroke="${on ? '#f5cf45' : '#a3a7a0'}" stroke-width="2" stroke-linejoin="round"></path>`;
+  let dots = EQ.BANDS.map(b => {
+    let x = bands[b.id], [cx, cy] = eqDot(b, x);
+    return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="${EQ_COLORS[b.id]}" stroke="#1f2321" stroke-width="2" class="EqEditor-point EqEditor-point--${b.id}"><title>${b.label}</title></circle>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${EQW} ${EQH}" class="block w-full h-auto" aria-hidden="true">${grid}${fill}${curve}${dots}</svg>`;
+}
+
+// Where a band's handle sits on the curve: its frequency across, its gain up (a cut sits on the 0 dB line).
+let eqDot = (b, x) => [clamp(eqX(x.f), 4, EQW - 4), x.g === undefined ? eqY(0) : eqY(x.g)];
+
 function knobSvg(x) {
   let a = -135 + 270 * clamp(x, 0, 1), rad = d => (d * Math.PI) / 180;
   let pt = (d, r) => `${(20 + r * Math.sin(rad(d))).toFixed(1)} ${(20 - r * Math.cos(rad(d))).toFixed(1)}`;
@@ -116,6 +156,7 @@ export default class App {
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     sectionIds: [], sectionId: 0, sectionName: '', // The picked sections; sectionId is the one picked, if it's only one
     exportAsk: '', progress: null,
+    eqTrack: 0, eqName: '', eqRename: '', eqBypass: false, // eqBypass: hearing every track without its EQ, on this page only // The EQ editor: the track it's open for, and the names being typed for presets
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
     askName: false, nameDraft: '', // Asking a guest for their name before they join a live session
@@ -286,6 +327,7 @@ export default class App {
   following = null;
 
   knobs = KNOBS;
+  eqKnobs = EQ_KNOBS;
 
   // A peer's browser keeps its own song, not the session's.
   store() {
@@ -356,9 +398,9 @@ export default class App {
     let c = this.pending.find(c => c.id === id);
     if (!c) return;
     this.pending = this.pending.filter(x => x !== c);
-    let i = c.to.lastIndexOf(c.entry);
+    let i = c.to?.lastIndexOf(c.entry) ?? -1;
     if (i >= 0) c.to.splice(i, 1);
-    if (c.from) c.from.push(c.entry);
+    if (c.from && c.entry) c.from.push(c.entry);
     this.showShared();
     this.say(`${why}, so that change was undone.`);
     c.reject(new Error(why));
@@ -377,6 +419,7 @@ export default class App {
     if (!this.shared) return;
     let view = structuredClone(this.shared);
     for (let c of this.pending) runOps(view, c.ops);
+    clean(view);
     if (this.pending.length) G.sync(view);
     this.state.song = view;
     this.saved = JSON.stringify(view);
@@ -420,8 +463,14 @@ export default class App {
         this.media.delete(id);
         this.restoreMedia();
       },
-      ended: () => this.leaveSession('The host ended the session. Your own song is back.'),
-      people: () => { this.refreshSession(); this.refresh(); d.update(); },
+      ended: why => this.leaveSession(why === 'kick' ? 'The host took you out of the session. Your own song is back.' : 'The host ended the session. Your own song is back.'),
+      people: () => { this.dropKeys(); this.refreshSession(); this.refresh(); d.update(); },
+      mediaIds: () => new Set(this.song.tracks.flatMap(t => t.clips || []).map(c => c.media)),
+      rekeyed: () => {
+        let kept = joined();
+        if (kept) keepJoined({ ...kept, link: viewLink(kept.link) });
+        this.say('The host made a new edit link, so you can listen but not edit now. Ask them for the new one.');
+      },
       // Keys and tried chords play at once; playback waits for a drag to end, like the song's changes.
       transport: tp => (['on', 'off', 'try'].includes(tp.op) ? this.hearTransport(tp).catch(err => console.error(err)) : this.later(() => this.hearTransport(tp))),
     };
@@ -519,6 +568,16 @@ export default class App {
 
   remoteKeys = new Map(); // Notes others in the session are holding: "who:track:pitch" -> voice
 
+  // Lets go of the keys held by people no longer in the session (all of them, with all).
+  dropKeys(all = false) {
+    let here = new Set((this.session?.people || []).map(x => x.id));
+    for (let [key, voice] of this.remoteKeys) {
+      if (!all && here.has(key.slice(0, key.indexOf(':')))) continue;
+      voice?.release(this.engine?.ctx.currentTime ?? 0);
+      this.remoteKeys.delete(key);
+    }
+  }
+
   // Someone else in the session pressed or let go of a key: it plays here too, on the track they had picked.
   hearKey(tp) {
     let key = `${tp.by}:${tp.track}:${tp.p}`, e = this.audio(), held = this.remoteKeys.get(key);
@@ -526,6 +585,8 @@ export default class App {
     this.remoteKeys.delete(key);
     let track = this.song.tracks.find(t => t.id === tp.track);
     if (tp.op !== 'on' || !track?.notes || !Number.isFinite(tp.p)) return;
+    // Nobody holds more than 24 keys at once, so a flood of presses can't swamp everyone's sound.
+    if ([...this.remoteKeys.keys()].filter(k => k.startsWith(tp.by + ':')).length >= 24) return;
     if (track.inst && !SoundFont.ready(track.inst)) this.soundsReady();
     this.remoteKeys.set(key, e.note(track, clamp(Math.round(tp.p), 0, 127), e.ctx.currentTime, clamp(+tp.v || 85, 1, 127)));
   }
@@ -534,6 +595,8 @@ export default class App {
   async hearTry(tp) {
     let c = tp.chord;
     if (!c || !Number.isFinite(tp.at) || !Number.isFinite(tp.from) || !Number.isFinite(tp.end)) return;
+    // A try-out is a few bars, never a whole song's worth of notes.
+    if (tp.end <= tp.from || tp.end - tp.from > 64 * this.bar) return;
     this.remote = true;
     try { this.halt(); } finally { this.remote = false; }
     this.stopTrying();
@@ -571,6 +634,7 @@ export default class App {
   obey({ id, ops }) {
     let was = JSON.parse(this.saved);
     runOps(this.song, ops);
+    clean(this.song);
     G.sync(this.song);
     let jobs = Follow.pending(this.song);
     if (this.song.counters) G.sync(this.song);
@@ -590,8 +654,8 @@ export default class App {
   refreshSession() {
     let s = this.session;
     this.state.session = s && {
-      role: s.role, status: s.status, rw: s.rw, links: s.links(), count: s.count, editors: s.editors,
-      people: s.people.map(x => ({ label: x.label + (x.id === s.me ? ' (you)' : ''), color: x.color, rw: x.rw, cls: `bg-[${x.color}]` })),
+      role: s.role, status: s.status, rw: s.role === 'master' || s.rw, links: s.links(), count: s.count, editors: s.editors, met: s.role === 'master' && !!s.keys?.met,
+      people: s.people.map(x => ({ id: x.id, label: x.label + (x.id === s.me ? ' (you)' : ''), color: x.color, rw: x.rw, cls: `bg-[${safeColor(x.color)}]`, removable: s.role === 'master' && x.id !== 'host' })),
     };
     // The master keeps everyone's playhead roughly in step, and everyone keeps the others up to date with their selection.
     if (this.beatTimer?.s !== s) {
@@ -627,7 +691,14 @@ export default class App {
   async joinSession(link, name) {
     if (touring) return this.say(OFF);
     if (!parseLink(link)) throw new Error("That isn't a link to a Sin session");
+    // This tab joined the same session before (it was reloaded): the same key, and the same name.
+    let kept = joined();
+    if (kept && viewLink(kept.link) === viewLink(link)) {
+      if (!parseLink(link).write) link = kept.link;
+      name ??= kept.name;
+    }
     name = String(name ?? '').trim().slice(0, 40) || (await this.askName());
+    keepJoined({ link: '#join=' + /join=([\w.-]+)/.exec(link)[1], name });
     if (this.session) await this.leaveSession();
     this.halt();
     this.own = { undos: this.undos, redos: this.redos };
@@ -638,7 +709,7 @@ export default class App {
     // Until the master answers, there's an empty song, so nobody takes it for the session's.
     this.load(blank());
     this.saved = JSON.stringify(this.song);
-    let hash = '#join=' + /join=([\w.-]+)/.exec(link)[1];
+    let hash = viewLink(link);
     if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
     this.say('Looking for the session\'s host…');
     try { await this.session.join(link, name); } catch (err) {
@@ -657,7 +728,9 @@ export default class App {
     for (let c of this.pending) c.reject(new Error('Left the session'));
     this.pending = [];
     try { await s.leave(); } catch (err) { console.warn('Leaving the session', err); }
+    this.dropKeys(true);
     if (s.role === 'peer') {
+      keepJoined(null);
       this.halt();
       history.replaceState(null, '', location.pathname + location.search);
       let song = null;
@@ -705,7 +778,7 @@ export default class App {
     for (let id of this.sel) if (!alive.has(id)) this.sel.delete(id);
     let all = G.copies(song), focused = this.focus && all.find(c => c.g === this.focus.g && c.c === this.focus.c);
     if (!focused) this.focus = null;
-    let color = Object.fromEntries(song.patterns.map(g => [g.id, g.color]));
+    let color = Object.fromEntries(song.patterns.map(g => [g.id, safeColor(g.color)]));
     let chosen = notes.filter(n => this.sel.has(n.id));
     let v = state.v;
     this.others = this.theirs(); // What the others in a live session have selected, each in their own color
@@ -719,8 +792,10 @@ export default class App {
     this.refreshHarmony(v);
     this.refreshCounterpoint(v);
     this.refreshRack(v);
+    this.refreshEq(v);
     this.refreshSounds(v);
     this.loadSounds();
+    if (this.engine) this.engine.eqBypass = state.eqBypass;
     this.engine?.sync(song);
     MidiOut.sync(song);
     this.paint();
@@ -907,7 +982,7 @@ export default class App {
       let sel = t.id === this.track?.id, svg = '', clips = [];
       if (t.notes) {
         let mine = all.filter(c => c.track === t.id), pats = [...new Set(mine.map(c => c.g))];
-        let rect = (s, d, y, h, c) => `<rect x="${s}" y="${y}" width="${Math.max(0.5, d - 0.6)}" height="${h}" fill="${c}"></rect>`;
+        let rect = (s, d, y, h, c) => `<rect x="${+s}" y="${+y}" width="${Math.max(0.5, d - 0.6)}" height="${+h}" fill="${safeColor(c)}"></rect>`;
         let loose = t.notes.filter(n => !n.m.length), ps = t.notes.map(n => n.p), hi = Math.max(...ps), lo = Math.min(...ps);
         let used = new Set(loose.map(n => Math.floor(n.s / bar)));
         for (let i of used) svg += rect(i * bar, bar + 0.6, 4, 28, pats.length ? '#2c3230' : '#4a504d');
@@ -932,9 +1007,74 @@ export default class App {
         nameCls: bem('TracksList-name', { tr: t.name }), laneCls: bem('TracksList-lane', { tr: t.name }), emptyCls: bem('TracksList-empty', { tr: t.name }),
         mute: `${bem('TracksList-mute', { tr: t.name })} ${t.mute ? 'bg-(--ivory) text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
         solo: `${bem('TracksList-solo', { tr: t.name })} ${t.solo ? 'bg-[#f5cf45] text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
+        eq: `${bem('TracksList-eq', { tr: t.name })} ${t.id === this.state.eqTrack ? 'bg-(--line)' : 'hover:bg-(--line)'} ${EQ.active(song, t) ? `text-[#72bcd4] ${this.state.eqBypass ? 'opacity-40 line-through' : ''}` : t.id === this.state.eqTrack ? 'text-white' : 'text-(--dim) hover:text-white'}`,
+        eqTip: `EQ for ${t.name}${t.eq ? `: ${t.eq.preset != null ? EQ.find(song, t.eq.preset)?.name || 'a preset' : 'its own settings'}${t.eq.off ? ' (off)' : ''}` : ''}`,
       });
     });
     v.hasVideo = song.tracks.some(t => t.type === 'video' && t.clips.length);
+    // Hearing the song without any EQ, to compare: this page only, and never in exports.
+    let eqd = song.tracks.filter(t => EQ.active(song, t)).length;
+    v.eqAllText = 'No EQ';
+    v.eqAllCls = state.eqBypass ? 'text-[#72bcd4]' : 'text-(--dim) hover:text-white';
+    v.eqAllTip = state.eqBypass ? `Every track's EQ is off, here only, to compare. Click to hear ${eqd ? plural(eqd, 'track') + ' with EQ' : 'the EQ'} again.` : `Hear the song without any EQ, to compare${eqd ? ` (${plural(eqd, 'track')} ${eqd === 1 ? 'has' : 'have'} one)` : ''}. Only you hear the difference, and exports keep the EQ.`;
+  }
+
+  /* EQ (lib/eq.js) */
+
+  get eqTrack() { return this.song.tracks.find(t => t.id === this.state.eqTrack) || null; }
+
+  // The bands a change in the EQ editor goes to (see EQ.editable): changes the song, so only call it to change something.
+  eqEdit() { let t = this.eqTrack; return t ? EQ.editable(this.song, t) : null; }
+
+  refreshEq(v) {
+    let t = this.eqTrack, { song } = this;
+    if (!t) { this.state.eqTrack = 0; v.eq = null; return; }
+    let eq = t.eq, p = eq?.preset != null ? EQ.find(song, eq.preset) : null, bands = EQ.settings(song, t), on = !!eq && !eq.off;
+    let users = p ? EQ.usedBy(song, p.id) : [];
+    let choice = !eq ? 'none' : p ? String(p.id) : 'custom';
+    v.eq = {
+      title: `EQ: ${t.name}`, on, has: !!eq, choice, factory: !!p?.factory, edited: !!p?.edited, mine: !!p && !p.factory, name: p?.name || '',
+      onCls: `EqEditor-power ${on ? 'bg-(--yel) text-(--ink)' : 'bg-(--line) text-(--dim) hover:text-white'}`,
+      onText: on ? 'On' : 'Off',
+      about: !eq ? 'No EQ on this track. Pick a preset, or drag a point on the curve.'
+        : p ? `${users.length > 1 ? `${p.name} is on ${plural(users.length, 'track')}: ${users.map(x => x.name).join(', ')}. ` : ''}Changes here change ${p.name} on every track that uses it.${p.edited ? ' Changed from how it came.' : ''}`
+        : 'Settings for this track only. Save them as a preset to use them on other tracks.',
+      svg: eqSvg(bands, on),
+      bands: EQ.BANDS.map(b => this.vm('eqb' + b.id, {
+        id: b.id, label: b.label, cls: `EqEditor-band EqEditor-band--${b.id}`, dot: `bg-[${EQ_COLORS[b.id]}]`,
+        knobs: EQ_KNOBS['eq-' + b.id].map(k => this.vm(`eqk${b.id}.${k.id}`, {
+          dev: 'eq-' + b.id, id: k.id, label: k.label, cls: `EqEditor-knob EqEditor-knob--${b.id}-${k.label.toLowerCase()}`,
+          value: k.fmt(bands[b.id][k.id]), svg: knobSvg(k.to(bands[b.id][k.id])), tip: `${b.label} ${k.label.toLowerCase()}: ${k.fmt(bands[b.id][k.id])}. Drag, or double-click to reset.`,
+        })),
+      })),
+    };
+    let presets = EQ.all(song);
+    v.eqFactory = presets.filter(x => x.factory).map(x => this.vm('eqp' + x.id, { id: String(x.id), name: x.name + (x.edited ? ' (changed)' : '') }));
+    v.eqMine = presets.filter(x => !x.factory).map(x => this.vm('eqp' + x.id, { id: String(x.id), name: x.name }));
+    // The picker's options go by what they say (their value is their text), so this says which says what.
+    v.eqChoices = [{ id: 'none', name: EQ_NONE }, { id: 'custom', name: EQ_OWN }, ...v.eqFactory, ...v.eqMine];
+    v.eq.choice = v.eqChoices.find(x => x.id === choice)?.name || EQ_NONE;
+  }
+
+  // Dragging a point on the curve: across is its frequency, up and down its gain.
+  eqDown(ev) {
+    let svg = document.querySelector('#eqCurve svg'), t = this.eqTrack;
+    if (!svg || !t) return;
+    let r = svg.getBoundingClientRect(), sx = EQW / r.width, sy = EQH / r.height;
+    let at = e => [(e.clientX - r.left) * sx, (e.clientY - r.top) * sy];
+    let [px, py] = at(ev), bands = EQ.settings(this.song, t), near = null, best = 18 * sx;
+    for (let b of EQ.BANDS) { let [cx, cy] = eqDot(b, bands[b.id]), dist = Math.hypot(cx - px, cy - py); if (dist < best) [near, best] = [b, dist]; }
+    if (!near) return;
+    ev.preventDefault();
+    if (t.eq?.off) delete t.eq.off;
+    let x = this.eqEdit()[near.id];
+    this.refresh();
+    this.drag(ev, e => {
+      let [mx, my] = at(e);
+      x.f = +clamp(eqF(mx), near.min, near.max).toPrecision(3);
+      if (x.g !== undefined) x.g = Math.round(clamp(eqG(my), -EQ.GAIN, EQ.GAIN) * 2) / 2;
+      this.refresh();
+    }, () => this.commit());
   }
 
   refreshInspector(v, chosen, all, focused) {
@@ -1299,6 +1439,7 @@ export default class App {
   }
 
   knobTarget(dev) {
+    if (dev.startsWith('eq-')) return this.eqEdit()?.[dev.slice(3)];
     return dev === 'arp' ? this.arp() : dev === 'out' || dev === 'mono' ? this.track : dev === 'inst' ? this.track?.inst : this.track?.synth;
   }
 
@@ -2126,6 +2267,7 @@ export default class App {
     if (ev.target.closest?.('[role=slider]') && k.startsWith('arrow')) return;
     let moves = { arrowleft: ['nudge', -1], arrowright: ['nudge', 1], arrowup: ['keysOctave', 1], arrowdown: ['keysOctave', -1] };
     if (moves[k]) return run(...moves[k]);
+    if (k === 'escape' && this.state.eqTrack) return run('closeEq');
     let map = { delete: ['remove'], backspace: ['remove'], escape: ['clear'], home: ['toStart'], 1: ['setTool', 'select'], 2: ['setTool', 'draw'], 3: ['setTool', 'erase'] };
     // Holding Delete down to clear notes mustn't go on to take the picked section too.
     if (ev.repeat && map[k]?.[0] === 'remove') return;
@@ -2307,6 +2449,20 @@ export default class App {
     /* Live sessions */
 
     startSession: () => this.hostSession().catch(() => {}),
+    // A new edit link: the old one stops working, and those who joined with it can only listen until they get the new one.
+    newEditLink: async () => {
+      if (this.session?.role !== 'master') return;
+      await this.session.rekey();
+      this.refreshSession();
+      this.say('A new edit link is ready, and the old one no longer works. Copy it to share it.');
+    },
+    removePerson: async id => {
+      let s = this.session, who = s?.people.find(x => x.id === id);
+      if (s?.role !== 'master' || !who || !(await s.kick(id))) return;
+      this.dropKeys();
+      this.refreshSession();
+      this.say(`${who.label} is out of the session.${who.rw ? ' Make a new edit link to keep them from coming back to edit.' : ''}`);
+    },
     submitName: () => {
       let name = this.state.nameDraft.trim().slice(0, 40);
       if (!name || !this.state.askName) return;
@@ -2445,6 +2601,85 @@ export default class App {
       G.prune(this.song);
       this.frame();
       this.commit();
+    },
+
+    // The EQ editor. Every change goes through commit(), so it can be undone and reaches everyone in a live session.
+    openEq: id => { this.state.eqTrack = this.state.eqTrack === id ? 0 : id; this.state.eqName = ''; this.state.eqRename = ''; this.refresh(); },
+    toggleEqBypass: on => { this.state.eqBypass = typeof on === 'boolean' ? on : !this.state.eqBypass; this.refresh(); return this.state.eqBypass; },
+    closeEq: () => { this.state.eqTrack = 0; this.refresh(); },
+    eqDown: ev => this.eqDown(ev),
+    eqPickName: name => { let x = this.state.v.eqChoices?.find(x => x.name === name); if (x) this.actions.eqPick(x.id); },
+    eqPick: value => {
+      let t = this.eqTrack, { song } = this;
+      if (!t) return;
+      let off = t.eq?.off, was = EQ.settings(song, t);
+      if (value === 'none') delete t.eq;
+      else if (value === 'custom') t.eq = { bands: structuredClone(was) };
+      else {
+        let p = EQ.all(song).find(x => String(x.id) === String(value));
+        if (!p) return;
+        t.eq = { preset: p.id };
+      }
+      if (off && t.eq) t.eq.off = true;
+      this.state.eqRename = '';
+      this.commit();
+    },
+    eqPower: () => {
+      let t = this.eqTrack;
+      if (!t) return;
+      if (!t.eq) t.eq = { bands: structuredClone(EQ.FLAT) };
+      else if (t.eq.off) delete t.eq.off;
+      else t.eq.off = true;
+      this.commit();
+    },
+    eqFlat: () => {
+      let x = this.eqEdit();
+      if (!x) return;
+      Object.assign(x, structuredClone(EQ.FLAT));
+      this.commit();
+    },
+    // Saves what the track plays as a new preset of this song's, and puts the track on it.
+    eqSave: (name, id) => {
+      let t = id != null ? this.song.tracks.find(x => x.id === id) : this.eqTrack, { song } = this;
+      if (!t) return;
+      let p = { id: G.newId(), name: EQ.uniqueName(song, name ?? this.state.eqName), bands: structuredClone(EQ.settings(song, t)) };
+      song.eqs.push(p);
+      t.eq = { preset: p.id, ...(t.eq?.off ? { off: true } : {}) };
+      this.state.eqName = '';
+      this.commit();
+      this.say(`Saved ${p.name}. Pick it in any track's EQ.`);
+      return p;
+    },
+    // A built-in preset back to how it came, on every track that uses it.
+    eqReset: id => {
+      let { song } = this, p = EQ.factory(id ?? this.eqTrack?.eq?.preset);
+      if (!p) return;
+      song.eqs = song.eqs.filter(x => x.id !== p.id);
+      this.commit();
+      this.say(`${p.name} is back to how it came.`);
+    },
+    // The track keeps how its preset sounds, as its own settings, and changes stop reaching other tracks.
+    eqDetach: () => {
+      let t = this.eqTrack;
+      if (!t?.eq || t.eq.preset == null) return;
+      t.eq = { bands: structuredClone(EQ.settings(this.song, t)), ...(t.eq.off ? { off: true } : {}) };
+      this.commit();
+    },
+    eqRenamePreset: (name, id) => {
+      let { song } = this, p = song.eqs.find(x => x.id === (id ?? this.eqTrack?.eq?.preset));
+      if (!p || EQ.factory(p.id)) return;
+      p.name = EQ.uniqueName(song, name ?? this.state.eqRename, p.id);
+      this.state.eqRename = '';
+      this.commit();
+    },
+    // Tracks using a preset that's removed keep how it sounded, as their own settings.
+    eqRemovePreset: id => {
+      let { song } = this, p = song.eqs.find(x => x.id === (id ?? this.eqTrack?.eq?.preset));
+      if (!p || EQ.factory(p.id)) return;
+      for (let t of EQ.usedBy(song, p.id)) t.eq = { bands: EQ.tidy(p.bands), ...(t.eq.off ? { off: true } : {}) };
+      song.eqs = song.eqs.filter(x => x !== p);
+      this.commit();
+      this.say(`Removed ${p.name}. Tracks that used it sound the same, with settings of their own.`);
     },
 
     toggleMute: id => { let t = this.song.tracks.find(t => t.id === id); t.mute = !t.mute; this.commit(); },
@@ -2993,7 +3228,7 @@ export default class App {
     setArpMode: m => { this.arp().mode = m; this.commit(); },
 
     knobDown: (ev, dev, id) => {
-      let k = KNOBS[dev].find(k => k.id === id), target = this.knobTarget(dev), x0 = k.to(target[id]);
+      let k = (KNOBS[dev] || EQ_KNOBS[dev]).find(k => k.id === id), target = this.knobTarget(dev), x0 = k.to(target[id]);
       this.drag(ev, e => {
         target[id] = k.from(clamp(x0 + (ev.clientY - e.clientY) / 160, 0, 1));
         this.refresh();
@@ -3004,13 +3239,13 @@ export default class App {
       let dir = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[ev.key];
       if (!dir) return;
       ev.preventDefault();
-      let k = KNOBS[dev].find(k => k.id === id), target = this.knobTarget(dev), was = target[id];
+      let k = (KNOBS[dev] || EQ_KNOBS[dev]).find(k => k.id === id), target = this.knobTarget(dev), was = target[id];
       for (let step = 0.02; step <= 1 && target[id] === was; step += 0.02) target[id] = k.from(clamp(k.to(was) + dir * step, 0, 1));
       this.commit();
     },
 
     knobReset: (dev, id) => {
-      this.knobTarget(dev)[id] = KNOBS[dev].find(k => k.id === id).def;
+      this.knobTarget(dev)[id] = (KNOBS[dev] || EQ_KNOBS[dev]).find(k => k.id === id).def;
       this.commit();
     },
   };
