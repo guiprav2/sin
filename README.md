@@ -41,7 +41,7 @@ It serves Sin, starts the [harness bridge](#the-harness-bridge-jamming-with-an-a
 
 **On your own.** Run `npm start`. It does the same, and Ctrl+C stops it.
 
-Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs), including *Lantern in the Fog* from the tour below; open them with **Song → Open song file**.
+Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs), including *Lantern in the Fog* from the tour below, and *Bubblegum Thoughts in My Head*, a lo-fi song with a sung voice (see [Singing](#singing): it needs the bridge); open them with **Song → Open song file**.
 
 ### Starting everything up (for agents)
 
@@ -488,6 +488,17 @@ Every track has an **EQ** button next to M and S, and one in the side panel. It 
 - Exports play the EQ. In a live session, everyone who can edit can change any track's EQ, and everyone hears it.
 - For agents: `eq.presets`, `eq.get`, `eq.set` (pick a preset, change bands, turn it on or off), `eq.save`, `eq.preset.set`, `eq.preset.reset`, `eq.preset.remove`, `eq.open`, `eq.close` and `eq.bypass`. See `node bin/sin.mjs ops`.
 
+## Singing
+
+A **voice track** sings its notes. Each note carries a syllable of the lyrics, and Sin sings the track phrase by phrase: notes that run on, up to a rest of a beat or more, or a comma, full stop, ! or ?. The voice is **CHiAKi**, a free DiffSinger voicebank. Each vowel starts on its note and lasts as long as the note does, and the consonants before it come just ahead of the beat, as a singer's do.
+
+- **For now it needs the bridge** (`npm start`), and it's driven from the bridge alone: there's no lyrics editor yet. The page shows what's going on. Phrases are striped while they're being sung, and the voice track's icon pulses. A finished phrase gets a line over its notes. The side panel lists every phrase with its state.
+- **The first time anything is sung,** the bridge downloads what it needs into `.sin-bridge/singer/`, which git ignores: the voicebank (about 450 MB, from [its Hugging Face page](https://huggingface.co/chiakic/chiaki-diffsinger), checked against the checksum published there), onnxruntime-node from npm, and misaki's English dictionaries. That takes a few minutes, and the phrases show how far it's got. `node bin/sing-install.mjs` does it ahead of time.
+- **Each phrase takes 20 to 40 seconds to sing** on two cores, and the singer needs about 2 GB of free memory: phrases wait in line until there's that much. A sung phrase is kept in `.sin-bridge/sung/` by everything it's made from, so it's only sung again when one of its notes, words or the voice's settings change. Changing a note stops a phrase that no longer exists.
+- **Lyrics:** `lyrics.set` writes a line over a track's notes, one syllable a note. A trailing `-` joins a syllable to the next note's (`Bub- ble- gum`), and `+` holds the syllable before it over another note. A note's `ph` says how its syllable sounds, in misaki's phonemes (like `bˈʌbᵊl`), when the dictionary gets it wrong.
+- **The voice:** `voice.set` sets the vibrato (0 to 1 semitone), the drift (how far the pitch wanders, 0 to 30 cents) and the scoop (how far under its first note a phrase comes in, 0 to 2 semitones). 0 turns any of them off. `voice.status` says how every phrase is coming along, and with `wait` it waits for them.
+- **Songs made with CHiAKi** may be used commercially, crediting "Vocal: CHiAKi (DiffSinger)". Read `.sin-bridge/singer/ds/Chiaki/terms.txt` for the rest. Its one rule that affects Sin: nobody may pass the voicebank on by itself, which is why each bridge downloads its own copy.
+
 ## Live sessions: one song, several people
 
 Press **Share → Start a live session**, and send the links it gives you:
@@ -576,6 +587,8 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `lib/score.js` | The written score: spelling, rhythm, voices and drawing (symbols from `lib/vendor/bravura`) |
 | `lib/engine.js` | Synth, drums, mixer and effects |
 | `lib/eq.js` | Track EQs: bands, the 20 built-in presets, and which preset a track plays |
+| `lib/sing.js`, `lib/sung.js`, `lib/g2p.js` | Singing: a voice track's phrases, the page's end of singing them, and words as phonemes |
+| `bin/singer.mjs`, `bin/sing-host.mjs`, `bin/sing-install.mjs` | The singer, how the bridge runs it, and what it downloads the first time |
 | `lib/soundfont.js` | SF2 and SF3 loading and playback |
 | `lib/song.js` | Song format and the demo song |
 | `lib/media.js` | Audio and video files |
@@ -596,5 +609,8 @@ Sin is proprietary: © 2026 Vessel Software, all rights reserved. You may run it
 - **[Webfoundry](https://www.webfoundry.app)** by Vessel Software, the visual editor Sin is built with. The editor is proprietary; its runtime, included here, is under the ISC license ([license](webfoundry/LICENSE))
 - **[Bravura](https://github.com/steinbergmedia/bravura)** by Steinberg, for the music symbols in the score ([license](lib/vendor/bravura/LICENSE))
 - **[wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders)** by arseneyr, for MP3 and Ogg export ([license](lib/vendor/wasm-media-encoders/LICENSE)), built from [LAME](https://lame.sourceforge.io) ([LGPL](lib/vendor/wasm-media-encoders/LICENSE-lame.txt)), [libogg](https://xiph.org/ogg/) ([BSD](lib/vendor/wasm-media-encoders/LICENSE-libogg.txt)) and [libvorbis](https://xiph.org/vorbis/) ([BSD](lib/vendor/wasm-media-encoders/LICENSE-libvorbis.txt))
+- **[CHiAKi](https://chiaki.ch/en/character/chiaki)**, the singing voice, a free DiffSinger voicebank by Suzukaze Chiaki, downloaded by each bridge from [its own page](https://huggingface.co/chiakic/chiaki-diffsinger) (its vocoder is Apache-2.0)
+- **[DiffSinger](https://github.com/openvpi/DiffSinger)** by OpenVPI, the singing synthesis CHiAKi is made for, run with **[ONNX Runtime](https://onnxruntime.ai)** (MIT)
+- **[misaki](https://github.com/hexgrad/misaki)** by hexgrad, for its English pronouncing dictionaries (Apache-2.0)
 - **[GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS)** by S. Christian Collins ([license](soundfonts/generaluser-LICENSE.txt))
 - **[MuseScore General](https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/)**, adapted by S. Christian Collins from Michael Cowgill's mono version of FluidR3 by Frank Wen ([license](soundfonts/musescore-LICENSE.md))

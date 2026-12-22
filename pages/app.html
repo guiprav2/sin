@@ -700,6 +700,7 @@
                       <i
                         class="nf w-4"
                         wf-class="{{t.icon}}"
+                        wf-title="t.sing"
                         aria-hidden="true"
                       ></i
                       ><span class="flex-1 truncate">{{t.name}}</span
@@ -1167,6 +1168,17 @@
                         wf-class="{{k.row}}"
                       ></div>
                     </div>
+                    <div
+                      wf-map="b of state.app.v.sungBands"
+                      class="absolute top-0 bottom-0 pointer-events-none"
+                      wf-class="{{b.cls}}"
+                    >
+                      <span
+                        wf-if="b.label"
+                        class="absolute top-1 left-1 max-w-48 px-1.5 rounded-sm bg-(--scr)/80 text-[11px] leading-4 font-semibold text-[#72bcd4] truncate PianoRoll-phraseState"
+                        >{{b.label}}</span
+                      >
+                    </div>
                     <div class="absolute inset-0 flex pointer-events-none">
                       <div
                         wf-map="b of state.app.v.beats"
@@ -1178,7 +1190,13 @@
                       wf-map="n of state.app.v.notes"
                       class="absolute h-[5%] min-h-0 rounded-sm border"
                       wf-class="{{n.cls}}"
-                    ></div>
+                    >
+                      <span
+                        wf-if="n.ly"
+                        class="absolute left-0.5 bottom-full mb-px max-w-24 text-[10px] leading-3 font-semibold text-(--ivory) whitespace-nowrap truncate pointer-events-none PianoRoll-lyric"
+                        >{{n.ly}}</span
+                      >
+                    </div>
                     <div
                       wf-map="a of state.app.v.arps"
                       class="absolute h-[5%] min-h-0 rounded-xs border-y border-transparent bg-clip-padding pointer-events-none"
@@ -1249,6 +1267,24 @@
                 class="relative aspect-video rounded-md overflow-hidden bg-(--scr)"
               ></div>
             </div>
+            <section
+              wf-if="state.app.v.singer"
+              aria-label="Singing"
+              class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-1.5 Singing"
+            >
+              <h2 class="text-lg font-semibold leading-tight Singing-title">Singing</h2>
+              <p class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Singing-singer">{{state.app.v.singer}}</p>
+              <p wf-if="state.app.v.sungSel" class="max-h-10 overflow-hidden line-clamp-2 Singing-selected">
+                {{state.app.v.sungSel}}
+              </p>
+              <p wf-if="!state.app.v.phrases.length" class="text-(--mute) Singing-empty">
+                No notes to sing yet. Words go on notes through the bridge (lyrics.set).
+              </p>
+              <div wf-map="ph of state.app.v.phrases" class="flex flex-col" wf-class="{{ph.cls}}">
+                <span class="font-medium max-h-10 overflow-hidden line-clamp-2 Singing-words">{{ph.words}}</span>
+                <span class="text-xs max-w-full truncate Singing-state">{{ph.where}} · {{ph.state}}</span>
+              </div>
+            </section>
             <section
               wf-if="state.app.v.sectionEdit"
               aria-label="Picked section"

@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as Midi from './midi.mjs';
+import * as Sing from './sing-host.mjs';
 
 let port = Number(process.env.SIN_BRIDGE_PORT || 8786), MAX = 256 * 1024 * 1024;
 let dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.sin-bridge'), log = path.join(dir, port === 8786 ? 'events.ndjson' : `events-${port}.ndjson`);
@@ -94,19 +95,22 @@ new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: (
     let msg;
     try { msg = JSON.parse(String(data)); } catch { return; }
     if (msg.type === 'event') emit(msg.name, msg.data);
+    else if (msg.type === 'sing.cancel') Sing.cancel(ws, msg);
+    else if (msg.type === 'sing.render') Sing.render(ws, msg).then(out => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'sing', ...out })));
     else if (/^midi\./.test(msg.type)) Midi.message(ws, msg).then(out => out && ws.readyState === 1 && ws.send(JSON.stringify(out))).catch(err => console.error('MIDI:', err.message));
     else pending.get(msg.id)?.done({ ok: !msg.error, result: msg.result, error: msg.error });
   });
   ws.on('close', () => {
     clients = clients.filter(x => x !== ws);
     Midi.gone(ws);
+    Sing.gone(ws);
     emit('client', { op: 'disconnect' });
     for (let p of [...pending.values()]) if (p.ws === ws) p.done({ ok: false, error: 'client_gone' });
   });
 });
 
 // Notes still sounding would go on forever in the synths.
-for (let sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { Midi.closeAll(); process.exit(); });
+for (let sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { Midi.closeAll(); Sing.stop(); process.exit(); });
 
 server.on('error', err => { console.error(err.message); process.exit(1); });
 server.listen(port, '127.0.0.1', () => console.log(`Sin bridge on http://127.0.0.1:${port}`));

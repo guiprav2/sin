@@ -16,6 +16,8 @@ import { recast, suggest, voice, wheel } from '../lib/nextchord.js';
 import * as Counterpoint from '../lib/counterpoint.js';
 import * as Follow from '../lib/follow.js';
 import * as EQ from '../lib/eq.js';
+import * as Sung from '../lib/sung.js';
+import { cleanVoice } from '../lib/sing.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 import { OFF, store, touring } from '../lib/tour/mode.js';
@@ -29,7 +31,7 @@ let speed = V => SPEEDS.find(x => x[0] === (V?.rate || 1));
 // A variation's shape in a few characters: ⇄ backwards, ⇵ upside down, 2× as fast, +2 steps, -12st semitones, ✂ cropped.
 let shapeTag = (V, cropped) => [V.rev ? '⇄' : '', V.inv ? '⇵' : '', speed(V)[2] && speed(V)[1], V.steps ? (V.steps > 0 ? '+' : '') + V.steps : '', V.semis ? (V.semis > 0 ? '+' : '') + V.semis + 'st' : '', cropped ? '✂' : '', V.only === 'rhythm' ? 'rhythm' : V.only ? 'pitches' : '', V.voice ? voiceName(V) : '', V.fit ? 'fits' : ''].filter(Boolean).join(' ') || '≈';
 let SNAPS = { '1/4': 8, '1/8': 4, '1/16': 2, Off: 1 };
-let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
+let ICONS = { synth: 'nf-fa-music', drums: 'nf-fa-th', voice: 'nf-md-account_voice', audio: 'nf-fa-microphone', video: 'nf-fa-film' };
 let DRUMS = { 36: 'Kick', 38: 'Snare', 39: 'Clap', 41: 'Tom', 42: 'Hat', 45: 'Tom', 46: 'Open', 48: 'Tom', 49: 'Crash' };
 // The computer keyboard as a piano: three rows of eight keys, each walking the song's scale. G plays middle C (or the
 // note of the key just above it); T and B play it an octave up and down. Up and Down move all three rows an octave.
@@ -827,6 +829,11 @@ export default class App {
     let span = (s, d) => `left-[${x(s)}] w-[calc(${w(d)}-2px)]`;
     let drums = track?.type === 'drums';
     v.roll = !!track?.notes;
+    // A voice track's phrases, over the notes they sing: striped while they're being sung
+    v.sungBands = track?.type === 'voice' ? Sung.want(song, this.rate).filter(ph => ph.track === track && seen(ph.s, ph.b - ph.s)).map((ph, i) => this.vm('band' + i, {
+      label: ph.state === 'ready' ? '' : Sung.describe(ph),
+      cls: `${bem('PianoRoll-phrase', { t: ph.s })} ${span(ph.s, ph.b - ph.s)} ${ph.state === 'ready' ? 'border-t-2 border-[#72bcd4]/60' : ph.state === 'failed' ? 'bg-[#f0523f]/15 border-t-2 border-[#f0523f]' : 'bg-[repeating-linear-gradient(135deg,#72bcd41f_0_10px,transparent_10px_20px)] border-t-2 border-[#72bcd4] animate-pulse'}`,
+    })) : [];
 
     v.keys = Array.from({ length: ROWS }, (_, i) => {
       let p = top - i, black = M.isBlack(p);
@@ -870,7 +877,7 @@ export default class App {
       let ring = this.sel.has(n.id) ? `outline-2 ${this.mine.outline} z-10` : linked.has(n) ? `outline-1 outline-dashed ${this.mine.outline}/70` : '';
       let them = this.others.notes.get(n.id);
       if (them) ring += ` ring-2 ring-[${them.color}] z-10`;
-      return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}` });
+      return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}`, ly: track.type === 'voice' ? n.ly?.w ?? '' : '' });
     });
     // Each of the others' names, over the first of their notes in view, and in a session, "You" over one's own.
     let me = this.session?.people.find(x => x.id === this.session.me), you = me && { ...me, label: 'You' };
@@ -1002,7 +1009,14 @@ export default class App {
         id: t.id, name: t.name, svg, clips, empty: t.clips && !t.clips.length,
         // Who else in the session has this track picked
         who: this.others.people.filter(x => x.sel?.track === t.id).map(x => this.vm('who' + t.id + x.id, { label: x.label, cls: `bg-[${x.color}]` })),
-        icon: `${ICONS[t.type]} ${sel ? 'text-(--red)' : 'text-(--dim)'}`,
+        // A voice track's icon says how its singing goes: pulsing while phrases are sung, a warning if one failed, faded
+        // while it waits for the bridge (the words are its tooltip)
+        ...(st => {
+          let n = st || {}, plural = k => `${k} phrase${k === 1 ? '' : 's'}`;
+          let sing = n.singing ? `Singing ${plural(n.singing)}…` : n.failed ? `${plural(n.failed)} couldn't be sung` : n.waiting ? 'Singing needs the bridge' : '';
+          let look = n.singing ? 'text-[#72bcd4] animate-pulse TracksList-singing' : n.failed ? 'text-(--red) TracksList-singFailed' : n.waiting ? 'text-(--dim) opacity-50' : sel ? 'text-(--red)' : 'text-(--dim)';
+          return { sing, icon: `${n.failed && !n.singing ? 'nf-md-alert_circle' : ICONS[t.type]} ${look}` };
+        })(t.type !== 'voice' ? null : Sung.want(song, this.rate).filter(ph => ph.track === t).reduce((o, ph) => (o[ph.state] = (o[ph.state] || 0) + 1, o), {})),
         cls: `${bem('TracksList-track', { tr: t.name })} ${sel ? 'bg-(--scr2) font-semibold' : ''}`,
         nameCls: bem('TracksList-name', { tr: t.name }), laneCls: bem('TracksList-lane', { tr: t.name }), emptyCls: bem('TracksList-empty', { tr: t.name }),
         mute: `${bem('TracksList-mute', { tr: t.name })} ${t.mute ? 'bg-(--ivory) text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
@@ -1012,6 +1026,18 @@ export default class App {
       });
     });
     v.hasVideo = song.tracks.some(t => t.type === 'video' && t.clips.length);
+    // A voice track's phrases, and how their singing is coming along (lib/sung.js)
+    let track = this.track, singing = track?.type === 'voice', barNo = u => `${Math.floor(u / this.bar) + 1}`;
+    let vv = singing && cleanVoice(track.voice);
+    v.singer = singing ? `Sung by ${vv.singer === 'chiaki' ? 'CHiAKi (DiffSinger)' : vv.singer}. Vibrato ${vv.vib}, drift ${vv.drift ? vv.drift + '¢' : 'off'}, scoop ${vv.scoop || 'off'}` : '';
+    v.phrases = singing ? Sung.want(song, this.rate).filter(ph => ph.track === track).map((ph, i) => this.vm('ph' + i, {
+      words: ph.plan.notes.map(n => n.w).join(' ').replace(/- /g, '').replace(/ \+/g, ''),
+      where: barNo(ph.s) === barNo(ph.b - 1) ? `Bar ${barNo(ph.s)}` : `Bars ${barNo(ph.s)} to ${barNo(ph.b - 1)}`,
+      state: Sung.describe(ph),
+      cls: bem('Singing-phrase', { t: ph.s }) + (ph.state === 'ready' ? '' : ph.state === 'failed' ? ' text-(--red)' : ' text-(--mute)'),
+    })) : [];
+    let sung = singing ? track.notes.filter(n => this.sel.has(n.id)).sort((a, b) => a.s - b.s) : [];
+    v.sungSel = sung.length ? 'Selected: ' + sung.map(n => (n.ly?.w ?? '(la)') + (n.ly?.ph ? ` /${n.ly.ph}/` : '')).join(' ') : '';
     // Hearing the song without any EQ, to compare: this page only, and never in exports.
     let eqd = song.tracks.filter(t => EQ.active(song, t)).length;
     v.eqAllText = 'No EQ';
@@ -1596,7 +1622,10 @@ export default class App {
   playlist() {
     if (this.events) return this.events;
     let out = [];
+    // A voice track sings its phrases as they come back from the singer, each a clip starting before its first note
+    for (let ph of Sung.want(this.song, this.rate)) if (ph.state === 'ready') out.push({ t: ph.track, s: ph.a, clip: { sung: ph.key } });
     for (let t of this.song.tracks) {
+      if (t.type === 'voice') continue;
       let heard = new Set();
       let plain = (t.notes || []).filter(n => t.type !== 'synth' || !this.arpFor(t, n));
       for (let n of [...plain, ...(t.notes ? this.arpNotes(t) : [])]) {
@@ -1621,7 +1650,7 @@ export default class App {
   }
 
   startClip(engine, e, time, offset) {
-    let buffer = this.media.get(e.clip.media)?.buffer;
+    let buffer = e.clip.sung ? Sung.buffer(e.clip.sung) : this.media.get(e.clip.media)?.buffer;
     if (buffer && offset < buffer.duration) engine.clip(e.t, buffer, time, offset);
   }
 
@@ -2286,7 +2315,7 @@ export default class App {
   };
 
   onBridge = () => {
-    if (Bridge.status() === 'connected') MidiOut.sync(this.song);
+    if (Bridge.status() === 'connected') { MidiOut.sync(this.song); Sung.retry(); }
     else MidiOut.disconnected();
     this.state.bridge = touring || Bridge.isLocal() ? null : Bridge.status();
     d.update();
@@ -2321,6 +2350,17 @@ export default class App {
       this.refresh();
       this.harness ||= harness(this);
       Bridge.onMidi(MidiOut.answer);
+      Bridge.onSing(Sung.answer);
+      // A phrase sung, or failed: heard from then on, and shown
+      Sung.onChange(() => { this.events = null; this.refresh(); d.update(); });
+      // The seconds a phrase has been singing for, counting up
+      // (every 2 s, never while playing, and never piling up: with the singer taking the CPU, a redraw can take long)
+      let ticking = false;
+      setInterval(() => {
+        if (ticking || !Sung.busy() || this.dragging || this.state.playing) return;
+        ticking = true;
+        requestAnimationFrame(() => { this.refresh(); d.update(); ticking = false; });
+      }, 2000);
       if (touring) this.tour.init();
       else Bridge.start(this.harness, this.onBridge);
       this.onBridge();
@@ -2586,7 +2626,7 @@ export default class App {
 
     addTrack: async type => {
       this.state.menu = '';
-      let names = { synth: 'Synth', drums: 'Drums', audio: 'Audio', video: 'Video' };
+      let names = { synth: 'Synth', drums: 'Drums', voice: 'Voice', audio: 'Audio', video: 'Video' };
       let t = newTrack(this.song, type, names[type]);
       this.state.trackId = t.id;
       this.select([], null);
