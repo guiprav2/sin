@@ -547,7 +547,7 @@
               class="min-h-[6.25rem] max-h-[25vh] flex flex-col rounded-md bg-(--scr) text-(--ivory) relative select-none Arrangement"
             >
               <div class="shrink-0 flex h-6 text-xs">
-                <div class="menu relative w-40 shrink-0 flex">
+                <div class="menu relative w-52 shrink-0 flex">
                   <button
                     wf-onclick="post('app.toggleMenu','track')"
                     class="h-full flex-1 min-w-0 truncate text-left px-3 text-(--dim) hover:text-white cursor-pointer TrackMenu-button"
@@ -581,6 +581,12 @@
                       value=""
                     >
                       Drums</button
+                    ><button
+                      wf-onclick="post('app.addTrack','voice')"
+                      class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackMenu-item--voice"
+                      value=""
+                    >
+                      Voice</button
                     ><button
                       wf-onclick="post('app.addTrack','audio')"
                       class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackMenu-item--audio"
@@ -623,7 +629,7 @@
                 class="shrink-0 flex h-6 text-xs border-t border-(--line) Sections"
               >
                 <div
-                  class="w-40 shrink-0 flex items-center gap-0.5 pl-1.5 pr-1.5"
+                  class="w-52 shrink-0 flex items-center gap-0.5 pl-1.5 pr-1.5"
                 >
                   <button
                     wf-if="!state.app.v.section &amp;&amp; !state.app.v.sectionCount"
@@ -690,7 +696,7 @@
                   class="flex h-9 border-t border-(--line)"
                   wf-class="{{t.cls}}"
                 >
-                  <div class="w-40 shrink-0 flex items-center pl-3 pr-1.5">
+                  <div class="w-52 shrink-0 flex items-center pl-3 pr-1.5">
                     <button
                       class="flex-1 min-w-0 h-full flex items-center gap-2 text-left cursor-pointer"
                       wf-class="{{t.nameCls}}"
@@ -710,6 +716,16 @@
                         wf-class="{{w.cls}}"
                         wf-title="w.label"
                       ></span></button
+                    ><button
+                      wf-if="t.isVoice"
+                      wf-title="t.sketchTip"
+                      aria-label="Sketch"
+                      class="size-6 mr-1 rounded-sm text-xs cursor-pointer"
+                      wf-class="{{t.sketch}}"
+                      wf-onclick="post('app.toggleSketch',t.id)"
+                      value=""
+                    >
+                      <i class="nf nf-md-pencil" aria-hidden="true"></i></button
                     ><button
                       title="Mute"
                       aria-label="Mute"
@@ -1192,10 +1208,23 @@
                       wf-class="{{n.cls}}"
                     >
                       <span
-                        wf-if="n.ly"
+                        wf-if="n.ly &amp;&amp; !n.editing"
                         class="absolute left-0.5 bottom-full mb-px max-w-24 text-[10px] leading-3 font-semibold text-(--ivory) whitespace-nowrap truncate pointer-events-none PianoRoll-lyric"
                         >{{n.ly}}</span
-                      >
+                      ><input
+                        wf-if="n.editing"
+                        aria-label="Words for this note"
+                        title="Enter or click away applies; Tab goes on to the next note; several syllables (Bub-ble gum) fill the notes after it"
+                        wf-value="state.app.lyric.text"
+                        wf-onattach="(_1.value = state.app.lyric.text, _1.focus(), _1.select(), requestAnimationFrame(() => _1.select()))"
+                        wf-onkeydown="post('app.lyricKey', event, n.id)"
+                        wf-onblur="post('app.lyricBlur', n.id)"
+                        wf-onpointerdown="event.stopPropagation()"
+                        spellcheck="false"
+                        autocomplete="off"
+                        class="absolute left-0.5 bottom-full mb-px z-20 min-w-6 max-w-64 field-sizing-content p-0 m-0 border-0 bg-transparent outline-none text-[10px] leading-3 font-semibold text-(--ivory) caret-(--ivory) whitespace-nowrap PianoRoll-lyricEdit"
+                        value=""
+                      />
                     </div>
                     <div
                       wf-map="a of state.app.v.arps"
@@ -1204,7 +1233,7 @@
                     ></div>
                     <div
                       wf-map="c of state.app.v.peerChips"
-                      class="absolute z-20 -translate-y-full -mt-0.5 max-w-24 px-1.5 rounded-sm text-[10px] leading-4 font-semibold text-(--ink) truncate pointer-events-none"
+                      class="absolute z-20 mt-0.5 max-w-24 px-1.5 rounded-sm text-[10px] leading-4 font-semibold text-(--ink) truncate pointer-events-none"
                       wf-class="{{c.cls}}"
                     >
                       {{c.label}}
@@ -1323,6 +1352,32 @@
                   <option value="">Silence</option>
                 </select>
               </div>
+              <div class="flex gap-1 flex-wrap">
+                <button
+                  title="Sketching plays the notes on the instrument picked in Till sung and sings nothing, so you can move notes freely; singing starts again when you switch back"
+                  wf-onclick="post('app.toggleSketch')"
+                  class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-sketch"
+                  wf-class="{{replaces bg-(--key): state.app.v.sketching ? 'bg-[#72bcd4]' : 'bg-(--key)'}}"
+                >
+                  {{state.app.v.sketchLabel}}
+                </button>
+                <button
+                  wf-if="state.app.v.singLabel"
+                  title="Sing the phrases that changed since they were sung (they play on the stand-in until then)"
+                  wf-onclick="post('app.singNow')"
+                  class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-[#f5cf45] hover:bg-[#f8dc72] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-sing"
+                >
+                  {{state.app.v.singLabel}}
+                </button>
+                <button
+                  wf-if="state.app.v.lyricSel"
+                  title="Type the words of the selected note (or double-click a note)"
+                  wf-onclick="post('app.editSelectedLyric')"
+                  class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-editWords"
+                >
+                  Edit words
+                </button>
+              </div>
               <p class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Singing-singer">{{state.app.v.singer}}</p>
               <p wf-if="state.app.v.voiceCredit" class="text-xs text-(--mute) max-h-12 overflow-hidden line-clamp-3 Singing-credit" wf-title="state.app.v.voiceCredit">{{state.app.v.voiceCredit}}</p>
               <div wf-map="j of state.app.v.installs" class="text-xs text-[#72bcd4] max-w-full truncate Voices-installing">{{j.text}}</div>
@@ -1374,7 +1429,7 @@
                 {{state.app.v.sungSel}}
               </p>
               <p wf-if="!state.app.v.phrases.length" class="text-(--mute) Singing-empty">
-                No notes to sing yet. Words go on notes through the bridge (lyrics.set).
+                No notes to sing yet. Draw some, then double-click a note to give it words.
               </p>
               <div wf-map="ph of state.app.v.phrases" class="flex flex-col" wf-class="{{ph.cls}}">
                 <span class="font-medium max-h-10 overflow-hidden line-clamp-2 Singing-words">{{ph.words}}</span>

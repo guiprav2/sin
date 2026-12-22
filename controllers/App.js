@@ -17,7 +17,7 @@ import * as Counterpoint from '../lib/counterpoint.js';
 import * as Follow from '../lib/follow.js';
 import * as EQ from '../lib/eq.js';
 import * as Sung from '../lib/sung.js';
-import { cleanVoice, STAND } from '../lib/sing.js';
+import { cleanVoice, cleanLyric, line as singLine, STAND } from '../lib/sing.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 import { OFF, store, touring } from '../lib/tour/mode.js';
@@ -160,7 +160,7 @@ export default class App {
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     sectionIds: [], sectionId: 0, sectionName: '', // The picked sections; sectionId is the one picked, if it's only one
     exportAsk: '', progress: null,
-    voiceForm: { singer: 'chiaki', mode: '', rvc: '', stand: 'synth' }, voicesOpen: false, voiceUrl: '', // A voice track's singer, as its selects show it, and the Voices list
+    voiceForm: { singer: 'chiaki', mode: '', rvc: '', stand: 'synth' }, lyric: null, // lyric: the note whose words are being typed, { id, text } voicesOpen: false, voiceUrl: '', // A voice track's singer, as its selects show it, and the Voices list
     eqTrack: 0, eqName: '', eqRename: '', eqBypass: false, // eqBypass: hearing every track without its EQ, on this page only // The EQ editor: the track it's open for, and the names being typed for presets
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
@@ -833,9 +833,9 @@ export default class App {
     let drums = track?.type === 'drums';
     v.roll = !!track?.notes;
     // A voice track's phrases, over the notes they sing: striped while they're being sung
-    v.sungBands = track?.type === 'voice' ? Sung.want(song, this.rate).filter(ph => ph.track === track && seen(ph.s, ph.b - ph.s)).map((ph, i) => this.vm('band' + i, {
-      label: ph.state === 'ready' ? '' : Sung.describe(ph),
-      cls: `${bem('PianoRoll-phrase', { t: ph.s })} ${span(ph.s, ph.b - ph.s)} ${ph.state === 'ready' ? 'border-t-2 border-[#72bcd4]/60' : ph.state === 'failed' ? 'bg-[#f0523f]/15 border-t-2 border-[#f0523f]' : 'bg-[repeating-linear-gradient(135deg,#72bcd41f_0_10px,transparent_10px_20px)] border-t-2 border-[#72bcd4] animate-pulse'}`,
+    v.sungBands = track?.type === 'voice' ? Sung.want(song, this.rate).filter(ph => ph.track === track && !ph.sketch && seen(ph.s, ph.b - ph.s)).map((ph, i) => this.vm('band' + i, {
+      label: ph.state === 'ready' ? '' : ph.state === 'dirty' ? 'Not sung yet' : Sung.describe(ph),
+      cls: `${bem('PianoRoll-phrase', { t: ph.s })} ${span(ph.s, ph.b - ph.s)} ${ph.state === 'ready' ? 'border-t-2 border-[#72bcd4]/60' : ph.state === 'dirty' ? 'bg-[repeating-linear-gradient(135deg,#f5cf4524_0_10px,transparent_10px_20px)] border-t-2 border-[#f5cf45]' : ph.state === 'failed' ? 'bg-[#f0523f]/15 border-t-2 border-[#f0523f]' : 'bg-[repeating-linear-gradient(135deg,#72bcd41f_0_10px,transparent_10px_20px)] border-t-2 border-[#72bcd4] animate-pulse'}`,
     })) : [];
 
     v.keys = Array.from({ length: ROWS }, (_, i) => {
@@ -880,16 +880,17 @@ export default class App {
       let ring = this.sel.has(n.id) ? `outline-2 ${this.mine.outline} z-10` : linked.has(n) ? `outline-1 outline-dashed ${this.mine.outline}/70` : '';
       let them = this.others.notes.get(n.id);
       if (them) ring += ` ring-2 ring-[${them.color}] z-10`;
-      return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}`, ly: track.type === 'voice' ? n.ly?.w ?? '' : '' });
+      return this.vm('n' + n.id, { cls: `${noteCls('PianoRoll-note', n)} ${span(n.s, n.d)} top-[${(top - n.p) * 5}%] ${fill} ${ring}`, id: n.id, ly: track.type === 'voice' ? n.ly?.w ?? '' : '', editing: state.lyric?.id === n.id });
     });
-    // Each of the others' names, over the first of their notes in view, and in a session, "You" over one's own.
+    // Each of the others' names, under the first of their notes in view (above it are a voice note's words), and in a
+    // session, "You" under one's own.
     let me = this.session?.people.find(x => x.id === this.session.me), you = me && { ...me, label: 'You' };
     let whose = n => (you && this.sel.has(n.id) ? you : this.others.notes.get(n.id));
     v.peerChips = [...(you ? [you] : []), ...this.others.people].flatMap(who => {
       let theirs = notes.filter(n => whose(n) === who && seen(n.s, n.d) && n.p <= top && n.p > top - ROWS);
       if (!theirs.length) return [];
-      let first = theirs.reduce((a, b) => (b.s < a.s || (b.s === a.s && b.p > a.p) ? b : a));
-      return [this.vm('peer' + who.id, { label: who.label, cls: `${bem('PianoRoll-peer', { who: who.label })} left-[${x(Math.max(first.s, view0))}] top-[${(top - first.p) * 5}%] bg-[${who.color}]` })];
+      let first = theirs.reduce((a, b) => (b.s < a.s || (b.s === a.s && b.p < a.p) ? b : a));
+      return [this.vm('peer' + who.id, { label: who.label, cls: `${bem('PianoRoll-peer', { who: who.label })} left-[${x(Math.max(first.s, view0))}] top-[${(top - first.p + 1) * 5}%] bg-[${who.color}]` })];
     });
     v.arps = (track?.notes ? this.arpNotes(track) : []).filter(a => seen(a.s, a.d) && a.p <= top && a.p > top - ROWS).map((a, i) => {
       let n = notes.find(n => n.id === a.id), m = n?.m[0];
@@ -1016,10 +1017,14 @@ export default class App {
         // while it waits for the bridge (the words are its tooltip)
         ...(st => {
           let n = st || {}, plural = k => `${k} phrase${k === 1 ? '' : 's'}`;
-          let sing = n.singing ? `Singing ${plural(n.singing)}…` : n.failed ? `${plural(n.failed)} couldn't be sung` : n.waiting ? 'Singing needs the bridge' : '';
-          let look = n.singing ? 'text-[#72bcd4] animate-pulse TracksList-singing' : n.failed ? 'text-(--red) TracksList-singFailed' : n.waiting ? 'text-(--dim) opacity-50' : sel ? 'text-(--red)' : 'text-(--dim)';
+          if (t.voice?.sketch) return { sing: 'Sketching: its notes play on an instrument, and nothing is sung', icon: `${ICONS[t.type]} ${sel ? 'text-(--red)' : 'text-(--dim)'}` };
+          let sing = n.singing ? `Singing ${plural(n.singing)}…` : n.failed ? `${plural(n.failed)} couldn't be sung` : n.waiting ? 'Singing needs the bridge' : n.dirty ? `${plural(n.dirty)} not sung yet (playing on the stand-in): Sing, in the side panel` : '';
+          let look = n.singing ? 'text-[#72bcd4] animate-pulse TracksList-singing' : n.failed ? 'text-(--red) TracksList-singFailed' : n.waiting ? 'text-(--dim) opacity-50' : n.dirty ? 'text-[#f5cf45] TracksList-dirty' : sel ? 'text-(--red)' : 'text-(--dim)';
           return { sing, icon: `${n.failed && !n.singing ? 'nf-md-alert_circle' : ICONS[t.type]} ${look}` };
         })(t.type !== 'voice' ? null : Sung.want(song, this.rate).filter(ph => ph.track === t).reduce((o, ph) => (o[ph.state] = (o[ph.state] || 0) + 1, o), {})),
+        isVoice: t.type === 'voice',
+        sketch: t.type !== 'voice' ? '' : `${bem('TracksList-sketch', { tr: t.name })} ${t.voice?.sketch ? 'bg-[#72bcd4] text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
+        sketchTip: t.voice?.sketch ? `Sketching ${t.name}: its notes play on an instrument. Click to sing it` : `Sketch ${t.name}: play its notes on an instrument instead of singing them, while you write`,
         cls: `${bem('TracksList-track', { tr: t.name })} ${sel ? 'bg-(--scr2) font-semibold' : ''}`,
         nameCls: bem('TracksList-name', { tr: t.name }), laneCls: bem('TracksList-lane', { tr: t.name }), emptyCls: bem('TracksList-empty', { tr: t.name }),
         mute: `${bem('TracksList-mute', { tr: t.name })} ${t.mute ? 'bg-(--ivory) text-(--ink)' : 'text-(--dim) hover:bg-(--line) hover:text-white'}`,
@@ -1041,6 +1046,11 @@ export default class App {
     v.modeOpts = me?.modes?.length > 1 ? me.modes : [];
     v.rvcOpts = singing ? [...K.rvc.map(x => x.name), ...(vv.rvc && !through ? [vv.rvc] : [])] : [];
     v.voiceCredit = singing ? [me?.credit, through?.credit].filter(Boolean).join(' · ') : '';
+    v.sketching = singing && vv.sketch;
+    let dirty = singing ? Sung.want(song, this.rate).filter(ph => ph.track === track && ph.state === 'dirty').length : 0;
+    v.singLabel = dirty ? `Sing ${plural(dirty, 'changed phrase')}` : '';
+    v.sketchLabel = singing && vv.sketch ? 'Sing it' : 'Sketch instead';
+    v.lyricSel = singing && this.track.notes.some(n => this.sel.has(n.id));
     v.voicesLabel = state.voicesOpen ? 'Hide voices' : 'Voices…';
     v.localBridge = Bridge.isLocal();
     let gone = name => this.vm('vg' + name, { name, cls: 'Voices-installed' });
@@ -1673,7 +1683,7 @@ export default class App {
   // What plays a voice track's notes until they're sung: a synth track's sound on the voice track's own channel, one
   // note at a time like a singer
   standIn(track) {
-    let st = cleanVoice(track.voice).stand, from = st && st !== 'synth' && this.song.tracks.find(t => String(t.id) === st && t.type === 'synth');
+    let vv = cleanVoice(track.voice), st = vv.stand || (vv.sketch ? 'synth' : ''), from = st && st !== 'synth' && this.song.tracks.find(t => String(t.id) === st && t.type === 'synth');
     if (!st || (st !== 'synth' && !from)) return null;
     return { ...track, type: 'synth', synth: from ? from.synth : STAND, inst: from?.inst, mono: true, glide: 0.03, midi: false };
   }
@@ -2221,6 +2231,38 @@ export default class App {
       p: this.state.view.top - Math.floor(((ev.clientY - r.top) / r.height) * ROWS),
       px: r.width / this.viewLen, r,
     };
+  }
+
+  // Typing a voice note's words (lyricDone puts them on it)
+  editLyric(n) {
+    this.state.lyric = { id: n.id, text: n.ly?.w ?? '' };
+    this.refresh();
+  }
+
+  // The words typed for note id, put on it: several syllables ("Bub-ble gum", "_" for words on one note) go on it and
+  // the notes after it, one each, as lyrics.set does; nothing takes its words off. step: 1 or -1 goes on to type the
+  // next or the last note's words.
+  lyricDone(id, step) {
+    let ed = this.state.lyric;
+    if (!ed || ed.id !== id) return;
+    this.state.lyric = null;
+    let track = this.track, line = singLine(track), at = line.findIndex(n => n.id === id), byId = new Map(track.notes.map(n => [n.id, n]));
+    let note = byId.get(id);
+    if (!note) return this.refresh();
+    let syl = ed.text.trim().split(/\s+/).filter(Boolean).flatMap(w => w.split(/(?<=-)/).filter(Boolean)).map(w => w.replace(/_/g, ' '));
+    let targets = at < 0 ? [note] : line.slice(at, at + Math.max(1, syl.length)).map(n => byId.get(n.id));
+    let changed = false;
+    // (on linked copies of the notes too)
+    if (!syl.length) changed = G.setLyric(this.song, note.id, undefined);
+    else syl.slice(0, targets.length).forEach((w, i) => {
+      let n = targets[i], ly = cleanLyric({ w, ...(n.ly?.w === w && n.ly?.ph ? { ph: n.ly.ph } : {}) });
+      if (G.setLyric(this.song, n.id, ly)) changed = true;
+    });
+    if (syl.length > targets.length) this.say(`${syl.length - targets.length} syllable${syl.length - targets.length === 1 ? '' : 's'} had no note left to go on.`);
+    if (changed) this.commit();
+    let next = at < 0 || !step ? null : line[step > 0 ? at + Math.max(1, Math.min(syl.length, targets.length)) : at - 1];
+    if (next) this.editLyric(byId.get(next.id));
+    else this.refresh();
   }
 
   hit(u, p) {
@@ -2808,6 +2850,34 @@ export default class App {
       try { for (let n of names) await Sung.remove(n); this.say(`Removed ${c?.name || id}.`); } catch (err) { this.say(err.message); }
       this.refresh();
     },
+    // Sketching a voice track: its notes play on its stand-in and nothing is sung, until it's toggled back
+    // (back from sketching, what changed is sung)
+    toggleSketch: (id = this.track?.id) => {
+      let t = this.song.tracks.find(t => t.id === id);
+      if (t?.type !== 'voice') return;
+      t.voice = cleanVoice({ ...t.voice, sketch: !cleanVoice(t.voice).sketch });
+      this.commit();
+      if (t.voice.sketch) return this.say(`Sketching ${t.name}: its notes play on an instrument while you write.`);
+      // (once the bridge has said which phrases it has kept)
+      setTimeout(() => { let n = Sung.sing(this.song, this.rate, t); this.say(n ? `Singing ${plural(n, 'phrase')} of ${t.name}.` : `${t.name} is sung.`); this.refresh(); }, 1500);
+    },
+    // Sings what changed on a voice track since it was sung (the dirty phrases, which play on the stand-in till then)
+    singNow: (id = this.track?.id) => {
+      let t = this.song.tracks.find(t => t.id === id);
+      if (t?.type === 'voice') Sung.sing(this.song, this.rate, t);
+      this.refresh();
+    },
+    // The words of the first selected note of a voice track, typed in place
+    editSelectedLyric: () => {
+      let n = singLine(this.track).find(n => this.sel.has(n.id)) || this.track.notes.find(n => this.sel.has(n.id));
+      if (n) this.editLyric(n);
+    },
+    lyricKey: (ev, id) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); this.lyricDone(id, 0); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); this.state.lyric = null; this.refresh(); }
+      else if (ev.key === 'Tab') { ev.preventDefault(); this.lyricDone(id, ev.shiftKey ? -1 : 1); }
+    },
+    lyricBlur: id => this.lyricDone(id, 0),
     toggleMute: id => { let t = this.song.tracks.find(t => t.id === id); t.mute = !t.mute; this.commit(); },
     toggleSolo: id => { let t = this.song.tracks.find(t => t.id === id); t.solo = !t.solo; this.commit(); },
 
@@ -2917,8 +2987,11 @@ export default class App {
     },
 
     notesDouble: ev => {
-      let from = this.at(ev);
-      if (this.state.tool !== 'select' || this.hit(from.u, from.p)) return;
+      if (ev.target.closest?.('input')) return;
+      let from = this.at(ev), hit = this.hit(from.u, from.p);
+      // a voice track's note: its words, typed where they show
+      if (hit && this.track.type === 'voice') return this.editLyric(hit);
+      if (this.state.tool !== 'select' || hit) return;
       this.drawAt(ev, from);
       this.commit();
     },

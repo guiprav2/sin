@@ -89,7 +89,8 @@ function next() {
   child.send({ id: now.id, plan: now.plan });
 }
 
-export async function render(ws, { id, plan }) {
+// cached: only if it's kept ({ id, missing } if not), so the page can tell phrases sung before from those to sing
+export async function render(ws, { id, plan, cached }) {
   if (typeof id !== 'string' || id.length > 64) return { id: null, error: 'bad id' };
   plan = check(plan);
   if (!plan) return { id, error: 'Not a phrase Sin can sing' };
@@ -97,6 +98,7 @@ export async function render(ws, { id, plan }) {
   if (plan.rvc && !rvcFile(plan.rvc)) return { id, error: `The bridge has no RVC voice named ${plan.rvc}: install it (Voices)` };
   let key = crypto.createHash('sha256').update(version() + JSON.stringify(plan)).digest('hex'), file = path.join(dir, key + '.wav');
   try { return { id, wav: (await fs.promises.readFile(file)).toString('base64') }; } catch { /* not sung yet */ }
+  if (cached === true) return { id, missing: true };
   if (line.filter(j => j.ws === ws).length >= 64) return { id, error: 'Too many phrases waiting' };
   let out = await new Promise(done => {
     line.push({ id, ws, plan, done });
