@@ -1273,7 +1273,103 @@
               class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-1.5 Singing"
             >
               <h2 class="text-lg font-semibold leading-tight Singing-title">Singing</h2>
+              <div class="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 Singing-who">
+                <span class="text-(--mute)">Singer</span>
+                <select
+                  aria-label="Singer"
+                  title="Who sings this track (a DiffSinger voicebank)"
+                  wf-value="state.app.voiceForm.singer"
+                  wf-onchange="post('app.setVoice', 'singer')"
+                  class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-singerPick"
+                  value="chiaki"
+                >
+                  <option wf-map="o of state.app.v.singerOpts" wf-value="o.id" class="max-w-48 truncate">{{o.name}}</option>
+                </select>
+                <span wf-if="state.app.v.modeOpts.length" class="text-(--mute)">Mode</span>
+                <select
+                  wf-if="state.app.v.modeOpts.length"
+                  aria-label="Singer's mode"
+                  title="Which of the singer's voices"
+                  wf-value="state.app.voiceForm.mode"
+                  wf-onchange="post('app.setVoice', 'mode')"
+                  class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-mode"
+                  value=""
+                >
+                  <option wf-map="o of state.app.v.modeOpts" wf-value="o" class="max-w-48 truncate">{{o}}</option>
+                </select>
+                <span class="text-(--mute)">Voice</span>
+                <select
+                  aria-label="RVC voice"
+                  title="Another voice (RVC) that sings again what the singer sang, in its own voice"
+                  wf-value="state.app.voiceForm.rvc"
+                  wf-onchange="post('app.setVoice', 'rvc')"
+                  class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-rvcPick"
+                  value=""
+                >
+                  <option value="">The singer's own</option>
+                  <option wf-map="o of state.app.v.rvcOpts" wf-value="o" class="max-w-48 truncate">{{o}}</option>
+                </select>
+                <span class="text-(--mute)">Till sung</span>
+                <select
+                  aria-label="Until a phrase is sung"
+                  title="What plays a phrase's notes until it's sung"
+                  wf-value="state.app.voiceForm.stand"
+                  wf-onchange="post('app.setVoice', 'stand')"
+                  class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-standPick"
+                  value="synth"
+                >
+                  <option value="synth">A soft synth</option>
+                  <option wf-map="o of state.app.v.standOpts" wf-value="o.id" class="max-w-48 truncate">{{o.name}}</option>
+                  <option value="">Silence</option>
+                </select>
+              </div>
               <p class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Singing-singer">{{state.app.v.singer}}</p>
+              <p wf-if="state.app.v.voiceCredit" class="text-xs text-(--mute) max-h-12 overflow-hidden line-clamp-3 Singing-credit" wf-title="state.app.v.voiceCredit">{{state.app.v.voiceCredit}}</p>
+              <div wf-map="j of state.app.v.installs" class="text-xs text-[#72bcd4] max-w-full truncate Voices-installing">{{j.text}}</div>
+              <button
+                title="Singers and voices to install on this computer, with their terms"
+                wf-onclick="post('app.toggleVoices')"
+                class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) self-start Singing-voices"
+              >
+                {{state.app.v.voicesLabel}}
+              </button>
+              <div wf-if="state.app.voicesOpen" class="flex flex-col gap-2.5 pb-1 Voices">
+                <div wf-map="c of state.app.v.catalog" class="flex flex-col gap-0.5" wf-class="{{c.cls}}">
+                  <div class="flex items-baseline gap-2">
+                    <span class="font-medium min-w-0 flex-1 truncate Voices-name">{{c.name}}</span>
+                    <span class="text-xs text-(--mute) shrink-0 max-w-24 truncate Voices-kind">{{c.kind}}</span>
+                  </div>
+                  <span class="text-xs max-w-full truncate Voices-badge">{{c.badge}}</span>
+                  <span class="text-xs text-(--mute) max-h-16 overflow-hidden line-clamp-4 Voices-terms" wf-title="c.terms">{{c.terms}}</span>
+                  <div class="flex gap-1 flex-wrap">
+                    <button wf-if="c.install" wf-onclick="post('app.installVoice', c.id)" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-install">{{c.install}}</button>
+                    <button wf-if="c.installed" wf-onclick="post('app.removeVoice', c.id)" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-remove">Remove</button>
+                    <a wf-if="c.page" wf-href="c.page" target="_blank" rel="noopener" class="h-7 px-2 rounded flex items-center hover:bg-(--key) underline Voices-page">Its page</a>
+                  </div>
+                </div>
+                <div wf-if="state.app.v.ownVoices.length" class="flex flex-col gap-0.5 Voices-own">
+                  <span class="text-(--mute)">Installed by hand</span>
+                  <div wf-map="o of state.app.v.ownVoices" class="flex items-center gap-2">
+                    <span class="min-w-0 flex-1 truncate">{{o.name}}</span>
+                    <button wf-onclick="post('app.removeVoice', o.name)" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-remove">Remove</button>
+                  </div>
+                </div>
+                <div wf-if="state.app.v.localBridge" class="flex flex-col gap-1 Voices-yours">
+                  <span class="text-(--mute)">Any other, at your own risk: a DiffSinger voicebank (.zip) or an RVC voice (.pth, .onnx)</span>
+                  <div class="flex gap-1">
+                    <input
+                      aria-label="Link to a voice"
+                      placeholder="https://…"
+                      wf-value="state.app.voiceUrl"
+                      wf-onkeydown="event.key === 'Enter' &amp;&amp; post('app.installVoice', null, 'url')"
+                      class="h-7 px-1.5 rounded bg-(--key) focus:bg-white min-w-0 flex-1 Voices-url"
+                      value=""
+                    />
+                    <button wf-onclick="post('app.installVoice', null, 'url')" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-fromLink">Install</button>
+                  </div>
+                  <button wf-onclick="post('app.installVoice', null, 'file')" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) self-start Voices-fromFile">From a file…</button>
+                </div>
+              </div>
               <p wf-if="state.app.v.sungSel" class="max-h-10 overflow-hidden line-clamp-2 Singing-selected">
                 {{state.app.v.sungSel}}
               </p>

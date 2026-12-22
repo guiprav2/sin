@@ -2,18 +2,20 @@
 // Sings a phrase of a voice track (see lib/sing.js). The bridge runs this as a child process of its own, only once a page
 // asks for singing, so its models stay out of the bridge, and a crash here can't take the bridge down.
 //
-// How a phrase is sung, with DiffSinger (OpenVPI) and a voicebank made for it (CHiAKi):
-//   1. misaki's dictionary (lib/g2p.js) turns each word into phonemes, written in the voicebank's English (ARPAbet), and
-//      they're split into the notes' syllables.
+// How a phrase is sung, with DiffSinger (OpenVPI) and a voicebank made for it (CHiAKi, or another: see voices.mjs):
+//   1. misaki's dictionary (lib/g2p.js) turns each word into phonemes, written in the voicebank's English (ARPAbet,
+//      "en/aa" or "aa", with stand-ins for sounds it lacks), and they're split into the notes' syllables.
 //   2. Each syllable's vowel starts on its note, and the consonants before it end the note before (as singers do). The
 //      voicebank's duration model says how long each consonant is; the vowel holds the rest of its note.
 //   3. Pitch comes from the notes: a short glide between them, vibrato on long ones, a little drift, and a scoop into
 //      a phrase.
-//   4. The voicebank's variance model adds breathiness and tension, its acoustic model makes the sound (as a mel
-//      spectrogram) and its vocoder makes that a wave.
+//   4. The voicebank's variance model (if it has one) adds breathiness and tension, its acoustic model makes the sound
+//      (as a mel spectrogram) and its vocoder makes that a wave. Each model is given the inputs it asks for, as its
+//      dsconfig.yaml describes them, so voicebanks made for OpenUtau sing as they are.
+//   5. If the track has an RVC voice, it sings all that again in its own voice (see transform).
 //
-// What it needs (the voicebank, onnxruntime-node and misaki's dictionaries) is downloaded the first time it sings, into
-// SIN_SINGER_DIR (.sin-bridge/singer): see bin/sing-install.mjs.
+// What it needs (onnxruntime-node and misaki's dictionaries, and CHiAKi) is downloaded the first time it sings, into
+// SIN_SINGER_DIR (.sin-bridge/singer): see bin/sing-install.mjs and bin/voices.mjs.
 // As a child process: messages { id, plan } → { id, stage } as it goes, then { id, wav: base64 } or { id, error }.
 // From the command line: node bin/singer.mjs plan.json out.wav
 import fs from 'node:fs';
@@ -21,20 +23,21 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { syllables, LEAD } from '../lib/sing.js';
 import { makeG2P } from '../lib/g2p.js';
-import { DIR, available, install } from './sing-install.mjs';
+import { DIR, available, install, installContentVec, rvcFile, CONTENTVEC } from './sing-install.mjs';
+import { singerDir, vocoderDir, install as installVoice, CATALOG } from './voices.mjs';
+import { parseYaml } from './yaml.mjs';
 
 export { DIR, available };
-export let SINGERS = { chiaki: 'Chiaki' }; // voicebank folders in ds/
-// Changes whenever the singing changes, so phrases sung before are sung again (see sing-host.mjs)
+// Changes whenever the singing changes, so phrases sung before are sung again (see sing-host.mjs; and VERSION in
+// lib/sung.js, for those kept in browsers)
 export let VERSION = 12;
 let ORT = path.join(DIR, 'ort', 'node_modules', 'onnxruntime-node');
 
-let SR = 44100, HOP = 512, FPS = SR / HOP;
 // Memory handed back after each run instead of kept for the next
 let LEAN = { enableCpuMemArena: false, enableMemPattern: false, intraOpNumThreads: 2 };
 let HOLD = /^[+_]$/;
 
-// misaki's phonemes → the voicebank's English (ARPAbet). Vowels (misaki's A I O W Y are diphthongs) and consonants.
+// misaki's phonemes → ARPAbet (bank() finds each in the voicebank). Vowels (misaki's A I O W Y are diphthongs) and consonants.
 let VOW = { A: 'ey', I: 'ay', O: 'ow', W: 'aw', Y: 'oy', i: 'iy', u: 'uw', ɑ: 'aa', æ: 'ae', ɛ: 'eh', ɪ: 'ih', ʊ: 'uh', ʌ: 'ah', ɔ: 'ao', ə: 'ax', ᵊ: 'ax', ɜ: 'er', ɚ: 'er', ɐ: 'ah', ɒ: 'aa', ᵻ: 'ih', a: 'aa', e: 'eh', o: 'ow' };
 let CON = { b: 'b', d: 'd', f: 'f', k: 'k', l: 'l', m: 'm', n: 'n', p: 'p', s: 's', t: 't', v: 'v', w: 'w', z: 'z', ɡ: 'g', g: 'g', ŋ: 'ng', ɹ: 'r', ʃ: 'sh', ʒ: 'zh', θ: 'th', ð: 'dh', ʤ: 'jh', ʧ: 'ch', j: 'y', ɾ: 'dx', T: 'dx' };
 function arpa(s) {
@@ -43,38 +46,81 @@ function arpa(s) {
     let c = ch[i];
     if (VOW[c]) {
       // "er": a schwa or ɜ with its r is one sound
-      if ((c === 'ə' || c === 'ɜ') && ch[i + 1] === 'ɹ') { out.push({ ph: 'en/er', v: true }); i++; continue; }
-      out.push({ ph: 'en/' + VOW[c], v: true });
+      if ((c === 'ə' || c === 'ɜ') && ch[i + 1] === 'ɹ') { out.push({ ph: 'er', v: true }); i++; continue; }
+      out.push({ ph: VOW[c], v: true });
     } else if (c === 'h') out.push({ ph: 'hh', v: false });
-    else if (CON[c]) out.push({ ph: 'en/' + CON[c], v: false });
+    else if (CON[c]) out.push({ ph: CON[c], v: false });
     else if (c === 'ʔ') out.push({ ph: 'cl', v: false });
     // tʃ and dʒ written as two letters are one sound
     let [x, y] = out.slice(-2).map(o => o.ph);
-    if (x === 'en/t' && y === 'en/sh') out.splice(-2, 2, { ph: 'en/ch', v: false });
-    if (x === 'en/d' && y === 'en/zh') out.splice(-2, 2, { ph: 'en/jh', v: false });
+    if (x === 't' && y === 'sh') out.splice(-2, 2, { ph: 'ch', v: false });
+    if (x === 'd' && y === 'zh') out.splice(-2, 2, { ph: 'jh', v: false });
   }
   return out;
 }
 
-let ort, g2p, vb = {};
+let ort, g2p, vb = {}, sessions = {};
 async function load() {
   if (ort) return;
   ort = (await import(pathToFileURL(path.join(ORT, 'dist', 'index.js')))).default;
   let dict = f => JSON.parse(fs.readFileSync(path.join(DIR, 'dict', f + '.json'), 'utf8'));
   g2p = makeG2P({ us_gold: dict('us_gold'), us_silver: dict('us_silver') });
 }
-// A voicebank's phoneme ids, languages, speaker embeddings, and its models, loaded when first used
-function bank(name) {
-  if (vb[name]) return vb[name];
-  let root = path.join(DIR, 'ds', SINGERS[name]), json = f => JSON.parse(fs.readFileSync(path.join(root, f), 'utf8'));
-  let emb = f => { let b = fs.readFileSync(path.join(root, f)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
-  let vocoder = fs.readdirSync(path.join(root, 'dsvocoder')).find(f => f.endsWith('.onnx'));
-  let sess = {};
-  return (vb[name] = {
-    ph: json('files/phonemes.json'), phv: json('files/phonemes-variance.json'), lang: json('files/languages.json'),
-    emb: { dur: emb('dsdur/embeds/chiaki.emb'), vari: emb('dsvariance/embeds/chiaki.emb'), ac: emb('embeds/chiaki.emb') },
-    model: async f => (sess[f] ??= await ort.InferenceSession.create(path.join(root, f === 'vocoder' ? 'dsvocoder/' + vocoder : 'files/' + f + '.onnx'), LEAN)),
+
+// Sounds a voicebank may lack, and what to sing instead (in order); a consonant with none is left out
+let ALT = { dx: ['dx', 'd', 't'], ax: ['ax', 'ah'], er: ['er', 'ah'], hh: ['hh', 'h'], zh: ['zh', 'sh'], ng: ['ng', 'n'], oy: ['oy', 'ow'], aw: ['aw', 'aa'], ay: ['ay', 'aa'], ey: ['ey', 'eh'], ow: ['ow', 'ao'], ih: ['ih', 'iy'], uh: ['uh', 'uw'], ao: ['ao', 'aa'], ae: ['ae', 'eh'], jh: ['jh', 'j'], ch: ['ch'], y: ['y', 'j'] };
+let readYaml = f => parseYaml(fs.readFileSync(f, 'utf8'));
+// A voicebank, as its dsconfig.yaml files describe it: its acoustic model (and phonemes, languages, speakers), its
+// duration and variance models if it has them, and its vocoder. Models load when first used.
+function bank(id) {
+  if (vb[id]) return vb[id];
+  let root = singerDir(id);
+  if (!root) throw new Error(`The bridge has no singer called ${id}`);
+  let stage = (dir, cfg) => {
+    let at = f => path.resolve(dir, String(f));
+    let file = at(cfg.phonemes), text = fs.readFileSync(file, 'utf8'), ph;
+    if (file.endsWith('.json')) ph = JSON.parse(text);
+    else { ph = {}; text.replace(/\r/g, '').split('\n').forEach((l, i) => { if (l.trim() && ph[l.trim()] == null) ph[l.trim()] = i; }); }
+    let lang = cfg.languages ? JSON.parse(fs.readFileSync(at(cfg.languages), 'utf8')) : null;
+    return { cfg, ph, lang, at, speakers: (cfg.speakers || []).map(s => ({ name: path.basename(String(s)), file: at(String(s) + '.emb') })) };
+  };
+  let main = readYaml(path.join(root, 'dsconfig.yaml')), sub = d => (fs.existsSync(path.join(root, d, 'dsconfig.yaml')) ? stage(path.join(root, d), readYaml(path.join(root, d, 'dsconfig.yaml'))) : null);
+  let ac = stage(root, main), dur = sub('dsdur'), vari = sub('dsvariance');
+  if (dur && !(dur.cfg.dur && dur.cfg.linguistic && dur.cfg.predict_dur !== false)) dur = null;
+  if (vari && !(vari.cfg.variance && vari.cfg.linguistic)) vari = null;
+  let vdir = vocoderDir(root, main.vocoder);
+  if (!vdir) throw new Error(`${id}'s vocoder (${main.vocoder}) isn't installed: install the voice again`);
+  let voc = readYaml(path.join(vdir, 'vocoder.yaml'));
+  let SR = main.sample_rate || 44100, HOP = main.hop_size || 512;
+  // its mels in the vocoder's log base
+  let mel = String(main.mel_base ?? 'e') === String(voc.mel_base ?? 'e') ? 1 : String(voc.mel_base) === '10' ? 1 / Math.LN10 : Math.LN10;
+  // the ARPAbet sound x as the voicebank writes it ("en/aa" or "aa"), or a stand-in, or null
+  let find = x => {
+    if (x === 'SP' || x === 'AP') return ac.ph[x] != null ? x : null;
+    for (let c of ALT[x] || [x]) for (let p of ['en/', '']) if (ac.ph[p + c] != null) return p + c;
+    return null;
+  };
+  return (vb[id] = {
+    root, ac, dur, vari, SR, HOP, FPS: SR / HOP, mel, find, maxDepth: main.max_depth ?? 1,
+    vocoder: path.join(vdir, String(voc.model)),
+    // a stage's speaker embedding for a mode (by name, or the first)
+    emb(st, mode) {
+      if (!st?.speakers.length) return null;
+      let i = Math.max(0, ac.speakers.findIndex(s => s.name === mode)), s = st.speakers[Math.min(i, st.speakers.length - 1)], b = fs.readFileSync(s.file);
+      return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    },
+    // the language of a sound, for models that take one
+    lang: (st, p) => (p.includes('/') && st.lang ? st.lang[p.split('/')[0]] ?? 0 : 0),
   });
+}
+// Runs a model with the inputs it asks for, from feeds (a value or a function making one)
+async function run(file, feeds) {
+  let s = (sessions[file] ??= await ort.InferenceSession.create(file, LEAN)), f = {};
+  for (let n of s.inputNames) {
+    if (!(n in feeds)) throw new Error(`The voicebank's ${path.basename(file)} wants "${n}", which Sin can't give yet`);
+    f[n] = typeof feeds[n] === 'function' ? feeds[n]() : feeds[n];
+  }
+  return s.run(f);
 }
 
 let rep = (e, n) => { let a = new Float32Array(n * e.length); for (let i = 0; i < n; i++) a.set(e, i * e.length); return a; };
@@ -89,13 +135,15 @@ export function wav(a, sr) {
   return b;
 }
 
-// Sings plan ({ singer, vib, drift, scoop, notes: [{ t0, t1, p, w, ph? }] }, times in seconds). The sound starts LEAD
+// Sings plan ({ singer, mode?, vib, drift, scoop, rvc?, rvcKey?, notes: [{ t0, t1, p, w, ph? }] }, times in seconds). The sound starts LEAD
 // seconds before the plan's time 0, for the consonants that lead into the first note.
 export async function render(plan, report = () => {}) {
   if (!available()) await install(report);
   if (!ort) report('Loading the singer');
   await load();
-  let B = bank(SINGERS[plan.singer] ? plan.singer : 'chiaki'), T = (type, data, dims) => new ort.Tensor(type, data, dims);
+  // a voicebank Sin may download for everyone comes by itself the first time it's asked for (CHiAKi, on a new bridge)
+  if (!singerDir(plan.singer) && CATALOG.find(c => c.id === plan.singer && c.ships && c.kind === 'diffsinger')) await installVoice({ catalog: plan.singer }, report);
+  let B = bank(plan.singer), T = (type, data, dims) => new ort.Tensor(type, data, dims), { SR, FPS } = B;
   let vib = plan.vib ?? 0.25, drift = (plan.drift ?? 0) / 100, scoop = plan.scoop ?? 0, tail = 0.35, t0 = -LEAD;
 
   // 1. Syllables: a held note ('+') carries on the syllable before it
@@ -125,7 +173,7 @@ export async function render(plan, report = () => {}) {
   notes.forEach((n, i) => {
     ph.push(...syl[i].onset);
     wdiv[wdiv.length - 1] += syl[i].onset.length;
-    let r = syl[i].rest.length ? syl[i].rest : [{ ph: 'en/ax', v: true }];
+    let r = syl[i].rest.length ? syl[i].rest : [{ ph: 'ax', v: true }];
     ph.push(...r); wdiv.push(r.length); wnote.push(n.p); bounds.push(n.t0);
     // a rest after it (and after the last note): silence
     if ((notes[i + 1]?.t0 ?? n.t1 + tail) - n.t1 > 0.05) { ph.push({ ph: 'SP', v: true }); wdiv.push(1); wnote.push(null); bounds.push(n.t1); }
@@ -133,16 +181,28 @@ export async function render(plan, report = () => {}) {
   bounds.push(notes.at(-1).t1 + tail);
   // word lengths in frames, rounded on the running total so nothing drifts off the beat
   let fr = bounds.map(t => Math.round((t - t0) * FPS)), wdur = wdiv.map((_, i) => Math.max(1, fr[i + 1] - fr[i]));
+  // each sound as the voicebank writes it; a consonant it can't say is left out (a word keeps its vowel)
+  for (let i = 0, w = 0, k = 0; i < ph.length; ) {
+    while (k >= wdiv[w]) { w++; k = 0; }
+    let x = B.find(ph[i].ph);
+    if (x) { ph[i] = { ...ph[i], x }; i++; k++; continue; }
+    if (ph[i].v) throw new Error(`The voicebank can't sing "${ph[i].ph}"`);
+    ph.splice(i, 1); wdiv[w]--;
+  }
   let n = ph.length;
-  for (let p of ph) if (B.ph[p.ph] == null) throw new Error(`The voicebank has no "${p.ph}"`);
-  let lang = I64(ph.map(p => (p.ph.includes('/') ? B.lang[p.ph.split('/')[0]] : 0)));
-  let tok = I64(ph.map(p => B.ph[p.ph])), tokv = I64(ph.map(p => B.phv[p.ph]));
+  let tokens = st => { let t = ph.map(p => st.ph[p.x]); if (t.some(x => x == null)) throw new Error('The voicebank\'s models disagree on its sounds'); return T('int64', I64(t), [1, n]); };
+  let langs = st => T('int64', I64(ph.map(p => B.lang(st, p.x))), [1, n]);
+  let spk = (st, len) => { let e = B.emb(st, plan.mode); return e && T('float32', rep(e, len), [1, len, e.length]); };
   let midi = [];
   wdiv.forEach((c, w) => { for (let j = 0; j < c; j++) midi.push(wnote[w] ?? wnote[w + 1] ?? notes[0].p); });
 
-  report('Timing the sounds');
-  let ld = await (await B.model('linguistic-dur')).run({ tokens: T('int64', tokv, [1, n]), languages: T('int64', lang, [1, n]), word_div: T('int64', I64(wdiv), [1, wdiv.length]), word_dur: T('int64', I64(wdur), [1, wdur.length]) });
-  let pred = [...(await (await B.model('dur')).run({ encoder_out: ld.encoder_out, x_masks: ld.x_masks, ph_midi: T('int64', I64(midi), [1, n]), spk_embed: T('float32', rep(B.emb.dur, n), [1, n, 384]) })).ph_dur_pred.data];
+  // how long each sound would be, said naturally: the voicebank's duration model, or a guess
+  let pred = ph.map(p => (p.v ? 10 : 5));
+  if (B.dur) {
+    report('Timing the sounds');
+    let D = B.dur, ld = await run(D.at(D.cfg.linguistic), { tokens: () => tokens(D), languages: () => langs(D), word_div: () => T('int64', I64(wdiv), [1, wdiv.length]), word_dur: () => T('int64', I64(wdur), [1, wdur.length]) });
+    pred = [...(await run(D.at(D.cfg.dur), { encoder_out: ld.encoder_out, x_masks: ld.x_masks, ph_midi: () => T('int64', I64(midi), [1, n]), spk_embed: () => spk(D, n) })).ph_dur_pred.data];
+  }
   // Each word fits its note: consonants keep their predicted length (squeezed only if they'd take more than half the
   // note), and the vowels share the rest, so a vowel starts on its note and lasts as long as it does.
   let dur = new Array(n).fill(1);
@@ -156,7 +216,7 @@ export async function render(plan, report = () => {}) {
     vow.forEach((i, j) => { dur[i] = j === vow.length - 1 ? Math.max(1, left - used) : Math.max(1, Math.round((left * Math.max(1, pred[i])) / pv)); used += dur[i]; });
   }
   let nf = dur.reduce((a, b) => a + b, 0);
-  if (process.env.SING_DEBUG) console.error('sung ', ph.map((p, i) => `${p.ph.replace('en/', '')}:${dur[i]}`).join(' '));
+  if (process.env.SING_DEBUG) console.error('sung ', ph.map((p, i) => `${p.ph}:${dur[i]}`).join(' '));
 
   // 3. Pitch, from the notes
   let f0 = new Float32Array(nf), mid = new Float32Array(nf);
@@ -177,32 +237,91 @@ export async function render(plan, report = () => {}) {
     f0[f] = 440 * 2 ** ((p - 69) / 12);
   }
 
-  report('Shaping the voice');
-  let lv = await (await B.model('linguistic-variance')).run({ tokens: T('int64', tokv, [1, n]), languages: T('int64', lang, [1, n]), ph_dur: T('int64', I64(dur), [1, n]) });
-  let vr = await (await B.model('variance')).run({
-    encoder_out: lv.encoder_out, ph_dur: T('int64', I64(dur), [1, n]), pitch: T('float32', mid, [1, nf]),
-    breathiness: T('float32', new Float32Array(nf), [1, nf]), tension: T('float32', new Float32Array(nf), [1, nf]),
-    retake: T('bool', new Uint8Array(nf * 2).fill(1), [1, nf, 2]), spk_embed: T('float32', rep(B.emb.vari, nf), [1, nf, 384]), steps: T('int64', BigInt64Array.from([40n]), []),
-  });
+  // breathiness and tension (and energy and voicing, for voicebanks that use them), from its variance model or none
+  let VAR = ['energy', 'breathiness', 'voicing', 'tension'], zero = () => T('float32', new Float32Array(nf), [1, nf]), vr = {};
+  if (B.vari) {
+    report('Shaping the voice');
+    let V = B.vari, k = VAR.filter(x => V.cfg['predict_' + x]).length || 1;
+    let lv = await run(V.at(V.cfg.linguistic), { tokens: () => tokens(V), languages: () => langs(V), ph_dur: () => T('int64', I64(dur), [1, n]) });
+    let out = await run(V.at(V.cfg.variance), {
+      encoder_out: lv.encoder_out, ph_dur: () => T('int64', I64(dur), [1, n]), pitch: () => T('float32', mid, [1, nf]),
+      energy: zero, breathiness: zero, voicing: zero, tension: zero,
+      retake: () => T('bool', new Uint8Array(nf * k).fill(1), [1, nf, k]), spk_embed: () => spk(V, nf), steps: () => T('int64', BigInt64Array.from([40n]), []), speedup: () => T('int64', BigInt64Array.from([25n]), []),
+    });
+    for (let x of VAR) if (out[x + '_pred']) vr[x] = out[x + '_pred'];
+  }
 
   report('Singing');
-  let ac = await (await B.model('acoustic')).run({
-    tokens: T('int64', tok, [1, n]), languages: T('int64', lang, [1, n]), durations: T('int64', I64(dur), [1, n]),
-    f0: T('float32', f0, [1, nf]), tension: vr.tension_pred, breathiness: vr.breathiness_pred,
-    gender: T('float32', new Float32Array(nf), [1, nf]), velocity: T('float32', new Float32Array(nf).fill(1), [1, nf]),
-    spk_embed: T('float32', rep(B.emb.ac, nf), [1, nf, 384]), depth: T('float32', Float32Array.from([0.3]), []), steps: T('int64', BigInt64Array.from([20n]), []),
+  let ac = await run(B.ac.at(B.ac.cfg.acoustic), {
+    tokens: () => tokens(B.ac), languages: () => langs(B.ac), durations: () => T('int64', I64(dur), [1, n]),
+    f0: () => T('float32', f0, [1, nf]), energy: vr.energy || zero, breathiness: vr.breathiness || zero, voicing: vr.voicing || zero, tension: vr.tension || zero,
+    gender: zero, velocity: () => T('float32', new Float32Array(nf).fill(1), [1, nf]),
+    spk_embed: () => spk(B.ac, nf), depth: () => T('float32', Float32Array.from([Math.min(B.maxDepth, 0.6)]), []), steps: () => T('int64', BigInt64Array.from([20n]), []), speedup: () => T('int64', BigInt64Array.from([50n]), []),
   });
-  let y = Float32Array.from((await (await B.model('vocoder')).run({ mel: ac.mel, f0: T('float32', f0, [1, nf]) })).waveform.data);
+  let mel = ac.mel;
+  if (B.mel !== 1) { let m = Float32Array.from(mel.data, x => x * B.mel); mel = T('float32', m, mel.dims); }
+  let y = Float32Array.from((await run(B.vocoder, { mel, f0: () => T('float32', f0, [1, nf]) })).waveform.data), sr = SR;
+  // which frames are voiced: those of a vowel or a voiced consonant
+  let voiced = new Uint8Array(nf);
+  for (let i = 0, f = 0; i < n; f += dur[i], i++) if (!/^(SP|AP|cl|hh|p|t|k|f|s|sh|th|ch)$/.test(ph[i].ph)) voiced.fill(1, f, f + dur[i]);
+
+  // 5. An RVC voice, if there is one, sings it again in its own voice
+  if (plan.rvc) ({ audio: y, sr } = await transform(y, SR, f0, voiced, FPS, plan.rvc, plan.rvcKey || 0, report));
 
   // Every phrase at the same loudness (−18 dB RMS over its sung parts), its peaks under 0.89
-  let blk = Math.round(SR * 0.02), rms = [];
+  let blk = Math.round(sr * 0.02), rms = [];
   for (let i = 0; i + blk <= y.length; i += blk) { let s = 0; for (let j = i; j < i + blk; j++) s += y[j] * y[j]; rms.push(s / blk); }
   let top = rms.reduce((a, b) => Math.max(a, b), 1e-12), loud = rms.filter(r => r > top * 1e-3);
   let g = loud.length ? 10 ** (-18 / 20) / Math.sqrt(loud.reduce((a, b) => a + b, 0) / loud.length) : 1;
   let peak = y.reduce((m, x) => Math.max(m, Math.abs(x)), 0) || 1;
   g = Math.min(g, 0.89 / peak);
   for (let i = 0; i < y.length; i++) y[i] *= g;
-  return { audio: y, sr: SR };
+  return { audio: y, sr, f0, voiced, fps: FPS };
+}
+
+function resample(a, from, to) {
+  let r = to / from, n = Math.floor(a.length * r), out = new Float32Array(n), cut = Math.min(1, r), Z = 16;
+  for (let i = 0; i < n; i++) {
+    let x = i / r, c = Math.floor(x), s = 0;
+    for (let k = c - Z + 1; k <= c + Z; k++) {
+      if (k < 0 || k >= a.length) continue;
+      let d = x - k, w = 0.5 + 0.5 * Math.cos((Math.PI * d) / Z), arg = Math.PI * d * cut;
+      s += a[k] * (arg ? Math.sin(arg) / arg : 1) * cut * w;
+    }
+    out[i] = s;
+  }
+  return out;
+}
+
+// What the singer sang (y at SR, its pitch f0 and voicing at FPS frames a second), sung again by an RVC v2 voice: ContentVec reads
+// what's sung, 50 times a second, apart from who sings it, and the RVC voice sings that at the same pitch (key
+// semitones higher), 100 frames a second. The RVC voice's models stay loaded, so the next phrase starts sooner.
+let rvcs = {}, cv = null;
+async function transform(y, SR, f0, voiced, FPS, name, key, report) {
+  let file = rvcFile(name);
+  if (!file) throw new Error(`No RVC voice named ${name}`);
+  await installContentVec(report);
+  report(`Changing the voice to ${name}`);
+  cv ??= await ort.InferenceSession.create(CONTENTVEC, LEAN);
+  let a16 = resample(y, SR, 16000);
+  let feats = (await cv.run({ audio: new ort.Tensor('float32', a16, [1, a16.length]) })).features, [, F, DIM] = feats.dims, fd = feats.data;
+  let T = Math.floor((a16.length / 16000) * 100);
+  let phone = new Float32Array(T * DIM), nsff0 = new Float32Array(T), pitch = new BigInt64Array(T);
+  let mmin = 1127 * Math.log(1 + 50 / 700), mmax = 1127 * Math.log(1 + 1100 / 700), up = 2 ** (key / 12);
+  for (let i = 0; i < T; i++) {
+    let sec = i / 100, x = Math.max(0, Math.min(F - 1, sec * 50 - 0.5)), a = Math.floor(x), u = x - a, b = Math.min(F - 1, a + 1);
+    for (let d = 0; d < DIM; d++) phone[i * DIM + d] = fd[a * DIM + d] * (1 - u) + fd[b * DIM + d] * u;
+    let k = Math.min(f0.length - 1, Math.round(sec * FPS));
+    nsff0[i] = voiced[k] ? f0[k] * up : 0;
+    pitch[i] = BigInt(nsff0[i] > 0 ? Math.max(1, Math.min(255, Math.round(((1127 * Math.log(1 + nsff0[i] / 700) - mmin) * 254) / (mmax - mmin) + 1))) : 1);
+  }
+  rvcs[name] ??= await ort.InferenceSession.create(file, LEAN);
+  let out = await rvcs[name].run({
+    phone: new ort.Tensor('float32', phone, [1, T, DIM]), phone_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(T)]), [1]),
+    pitch: new ort.Tensor('int64', pitch, [1, T]), nsff0: new ort.Tensor('float32', nsff0, [1, T]), sid: new ort.Tensor('int64', BigInt64Array.from([0n]), [1]),
+  });
+  let audio = Float32Array.from(out.audio.data);
+  return { audio, sr: Number(out.sr?.data?.[0]) || Math.round(audio.length / (T / 100)) };
 }
 
 if (process.send) {

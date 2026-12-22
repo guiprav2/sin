@@ -4,6 +4,7 @@
 //   POST /file?op=media.import&name=x.wav  run an operation on an uploaded file; other query params are its args
 //   GET  /file?op=song.exportWav           run an operation that returns a file
 //   GET  /events?since=<ms>, /health       what the user's been doing (also in .sin-bridge/events.ndjson)
+//   POST /voice?name=x.zip                 a voice file the user gives, kept until a page installs it (sing-host.mjs)
 // Only local programs and local pages may use it. The deployed Sin may connect as a page, and nothing more.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -72,6 +73,7 @@ let server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/health') return json(200, { ok: true, clients: clients.length });
     if (url.pathname === '/events') return json(200, events.filter(e => e.ts > (+url.searchParams.get('since') || 0)));
+    if (url.pathname === '/voice' && req.method === 'POST') return json(200, { ok: true, upload: await Sing.upload(req, url.searchParams.get('name')) });
     if (url.pathname === '/rpc' && req.method === 'POST') {
       let out = await call(JSON.parse(String(await body(req))));
       return json(out.ok ? 200 : 500, out);
@@ -87,7 +89,9 @@ let server = http.createServer(async (req, res) => {
   } catch (err) { json(400, { ok: false, error: err.message }); }
 });
 
-new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: ({ req }) => page(req) }).on('connection', ws => {
+new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: ({ req }) => page(req) }).on('connection', (ws, req) => {
+  // Sin's own local pages may do more than deployed ones (install voices from a link or a file)
+  ws.trusted = trusted(req);
   clients.push(ws);
   emit('client', { op: 'connect' });
   ws.on('error', () => {});
@@ -96,6 +100,8 @@ new WebSocketServer({ server, path: '/sin', maxPayload: 2 * MAX, verifyClient: (
     try { msg = JSON.parse(String(data)); } catch { return; }
     if (msg.type === 'event') emit(msg.name, msg.data);
     else if (msg.type === 'sing.cancel') Sing.cancel(ws, msg);
+    else if (msg.type === 'sing.voices' && typeof msg.id === 'string' && msg.id.length <= 64) ws.send(JSON.stringify({ type: 'sing', ...Sing.voices(msg) }));
+    else if (msg.type === 'sing.install') Sing.install(ws, msg, ws.trusted);
     else if (msg.type === 'sing.render') Sing.render(ws, msg).then(out => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'sing', ...out })));
     else if (/^midi\./.test(msg.type)) Midi.message(ws, msg).then(out => out && ws.readyState === 1 && ws.send(JSON.stringify(out))).catch(err => console.error('MIDI:', err.message));
     else pending.get(msg.id)?.done({ ok: !msg.error, result: msg.result, error: msg.error });
