@@ -551,6 +551,8 @@ Press **Share → Start a live session**, and send the links it gives you:
 - **Copy edit link**: whoever opens it can change the song with you.
 - **Copy listen link**: whoever opens it hears and watches the song as it changes, but can't edit it.
 
+**On a VPN, a session may not connect.** Everyone's browser talks to the others directly (WebRTC): there's no server in between to pass the song along, and many VPNs block those direct connections. If someone can't join, turn the VPN off for a moment, on both ends.
+
 It works from the tour too: click anywhere in a part to take over, and **Share** shows up, so friends can join you in the tour's song. Their links open Sin itself, not the tour. When the tour goes on, the session ends and the tour puts its song back.
 
 Guests give their name before they join. Everyone sees what the others have selected, notes and sections, outlined in each person's color with their name next to it (and "You" next to your own), and a colored dot on the track each of them has picked.

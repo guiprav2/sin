@@ -501,6 +501,23 @@
                     Leave the session
                   </button>
                 </div>
+                <p
+                  class="mt-4 pt-3 border-t border-(--key) flex gap-2 text-sm text-(--mute) ShareMenu-vpn"
+                >
+                  <i
+                    class="nf nf-fa-warning text-(--red) shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  ></i
+                  ><span
+                    ><span class="font-semibold text-black"
+                      >On a VPN, it may not connect.</span
+                    >
+                    Browsers in a session talk to each other directly, with no
+                    server passing the music along, and many VPNs block direct
+                    connections. If someone can’t join, turn the VPN off for a
+                    moment, on both ends.</span
+                  >
+                </p>
               </div>
             </div>
             <div class="menu relative ml-2" wf-if="!state.app.tour">
