@@ -19,6 +19,7 @@
 // As a child process: messages { id, plan } → { id, stage } as it goes, then { id, wav: base64 } or { id, error }.
 // From the command line: node bin/singer.mjs plan.json out.wav
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { syllables, LEAD } from '../lib/sing.js';
@@ -26,6 +27,10 @@ import { makeG2P } from '../lib/g2p.js';
 import { DIR, available, install, installContentVec, rvcFile, CONTENTVEC } from './sing-install.mjs';
 import { singerDir, vocoderDir, install as installVoice, CATALOG } from './voices.mjs';
 import { parseYaml } from './yaml.mjs';
+import { onNotes as portuguese } from './pt.mjs';
+import { onNote as japanese, dictionary as jaDictionary } from './ja.mjs';
+import { langs as bankLangs, rvcBroken } from './voices.mjs';
+import { baseFile, readBase, writeBase, level, wav } from './sing-base.mjs';
 
 export { DIR, available };
 // Changes whenever the singing changes, so phrases sung before are sung again (see sing-host.mjs; and VERSION in
@@ -35,7 +40,7 @@ let ORT = path.join(DIR, 'ort', 'node_modules', 'onnxruntime-node');
 
 // Memory handed back after each run instead of kept for the next
 let LEAN = { enableCpuMemArena: false, enableMemPattern: false, intraOpNumThreads: 2 };
-let HOLD = /^[+_]$/;
+let HOLD = /^[+_ー]$/;
 
 // misaki's phonemes → ARPAbet (bank() finds each in the voicebank). Vowels (misaki's A I O W Y are diphthongs) and consonants.
 let VOW = { A: 'ey', I: 'ay', O: 'ow', W: 'aw', Y: 'oy', i: 'iy', u: 'uw', ɑ: 'aa', æ: 'ae', ɛ: 'eh', ɪ: 'ih', ʊ: 'uh', ʌ: 'ah', ɔ: 'ao', ə: 'ax', ᵊ: 'ax', ɜ: 'er', ɚ: 'er', ɐ: 'ah', ɒ: 'aa', ᵻ: 'ih', a: 'aa', e: 'eh', o: 'ow' };
@@ -96,7 +101,7 @@ function bank(id) {
   let mel = String(main.mel_base ?? 'e') === String(voc.mel_base ?? 'e') ? 1 : String(voc.mel_base) === '10' ? 1 / Math.LN10 : Math.LN10;
   // the ARPAbet sound x as the voicebank writes it ("en/aa" or "aa"), or a stand-in, or null
   let find = x => {
-    if (x === 'SP' || x === 'AP') return ac.ph[x] != null ? x : null;
+    if (x === 'SP' || x === 'AP' || x.includes('/')) return ac.ph[x] != null ? x : null; // (other languages' sounds come written as the bank writes them)
     for (let c of ALT[x] || [x]) for (let p of ['en/', '']) if (ac.ph[p + c] != null) return p + c;
     return null;
   };
@@ -108,6 +113,13 @@ function bank(id) {
       if (!st?.speakers.length) return null;
       let i = Math.max(0, ac.speakers.findIndex(s => s.name === mode)), s = st.speakers[Math.min(i, st.speakers.length - 1)], b = fs.readFileSync(s.file);
       return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    },
+    // its Japanese dictionary (dsdict-ja.yaml, by the duration model or at the top), if it has one
+    jaDict() {
+      if (this._ja !== undefined) return this._ja;
+      let f = [path.join(root, 'dsdur', 'dsdict-ja.yaml'), path.join(root, 'dsdict-ja.yaml')].find(x => fs.existsSync(x));
+      try { this._ja = f ? jaDictionary(readYaml(f)) : null; } catch { this._ja = null; }
+      return this._ja;
     },
     // the language of a sound, for models that take one
     lang: (st, p) => (p.includes('/') && st.lang ? st.lang[p.split('/')[0]] ?? 0 : 0),
@@ -127,23 +139,18 @@ let rep = (e, n) => { let a = new Float32Array(n * e.length); for (let i = 0; i 
 let I64 = a => BigInt64Array.from(a.map(x => BigInt(Math.round(x))));
 let smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-export function wav(a, sr) {
-  let b = Buffer.alloc(44 + a.length * 2);
-  b.write('RIFF', 0); b.writeUInt32LE(36 + a.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(a.length * 2, 40);
-  for (let i = 0; i < a.length; i++) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(a[i] * 32767))), 44 + i * 2);
-  return b;
-}
+export { wav };
 
 // Sings plan ({ singer, mode?, vib, drift, scoop, rvc?, rvcKey?, notes: [{ t0, t1, p, w, ph? }] }, times in seconds). The sound starts LEAD
 // seconds before the plan's time 0, for the consonants that lead into the first note.
-export async function render(plan, report = () => {}) {
+async function sing(plan, report) {
   if (!available()) await install(report);
   if (!ort) report('Loading the singer');
   await load();
   // a voicebank Sin may download for everyone comes by itself the first time it's asked for (CHiAKi, on a new bridge)
   if (!singerDir(plan.singer) && CATALOG.find(c => c.id === plan.singer && c.ships && c.kind === 'diffsinger')) await installVoice({ catalog: plan.singer }, report);
   let B = bank(plan.singer), T = (type, data, dims) => new ort.Tensor(type, data, dims), { SR, FPS } = B;
+  if (plan.lang && !bankLangs(B.root).includes(plan.lang)) throw new Error(`${plan.singer} doesn't sing ${{ ja: 'Japanese', pt: 'Portuguese' }[plan.lang] || plan.lang}`);
   let vib = plan.vib ?? 0.25, drift = (plan.drift ?? 0) / 100, scoop = plan.scoop ?? 0, tail = 0.35, t0 = -LEAD;
 
   // 1. Syllables: a held note ('+') carries on the syllable before it
@@ -158,6 +165,10 @@ export async function render(plan, report = () => {}) {
   });
   let syl = [];
   for (let w of words) {
+    // Portuguese words come as the voicebank's own sounds (bin/pt.mjs), a syllable a note
+    if (plan.lang === 'pt') { portuguese(w.text || 'la', w.notes.length).forEach((x, j) => (syl[w.notes[j]] = x)); continue; }
+    // Japanese: each note's kana, as the bank writes romaji (ja/ka or ka)
+    if (plan.lang === 'ja') { for (let i of w.notes) syl[i] = japanese(notes[i].w, x => (B.ac.ph[x] != null ? x : B.ac.ph['ja/' + x] != null ? 'ja/' + x : null), B.jaDict()); continue; }
     let s = w.notes.every(i => notes[i].ph) ? w.notes.map(i => notes[i].ph).join('') : g2p(w.text || 'la');
     // More vowels than notes ("every" is ˈɛvəɹi, on two notes): weak "uh"s go first, so it's "ev-ree", not "ev-er-ee"
     let count = () => [...s].filter(c => VOW[c]).length;
@@ -263,19 +274,34 @@ export async function render(plan, report = () => {}) {
   let y = Float32Array.from((await run(B.vocoder, { mel, f0: () => T('float32', f0, [1, nf]) })).waveform.data), sr = SR;
   // which frames are voiced: those of a vowel or a voiced consonant
   let voiced = new Uint8Array(nf);
-  for (let i = 0, f = 0; i < n; f += dur[i], i++) if (!/^(SP|AP|cl|hh|p|t|k|f|s|sh|th|ch)$/.test(ph[i].ph)) voiced.fill(1, f, f + dur[i]);
+  for (let i = 0, f = 0; i < n; f += dur[i], i++) if (!/^(SP|AP|cl|hh|h|hr|x|p|t|k|f|s|sh|th|ch)$/.test(ph[i].ph.replace(/^\w+\//, ''))) voiced.fill(1, f, f + dur[i]);
+
+  return { y, SR, f0, voiced, FPS };
+}
+
+// What the singer sang for a plan, before any RVC voice: see sing-base.mjs
+async function base(plan, report) {
+  let file = baseFile(VERSION, plan), kept = readBase(file);
+  if (kept) return kept;
+  let out = await sing(plan, report);
+  writeBase(file, out);
+  return out;
+}
+
+// early(audio, sr): with an RVC voice, what the singer sang before it, to play till the RVC voice is done
+export async function render(plan, report = () => {}, early = () => {}) {
+  if (!available()) await install(report);
+  await load();
+  let { y, SR, f0, voiced, FPS } = await base(plan, report), sr = SR;
+  y = Float32Array.from(y); // (normalized below, not in the cache)
 
   // 5. An RVC voice, if there is one, sings it again in its own voice
-  if (plan.rvc) ({ audio: y, sr } = await transform(y, SR, f0, voiced, FPS, plan.rvc, plan.rvcKey || 0, report));
+  if (plan.rvc) {
+    early(level(Float32Array.from(y), SR), SR);
+    ({ audio: y, sr } = await transform(y, SR, f0, voiced, FPS, plan.rvc, plan.rvcKey || 0, report));
+  }
 
-  // Every phrase at the same loudness (−18 dB RMS over its sung parts), its peaks under 0.89
-  let blk = Math.round(sr * 0.02), rms = [];
-  for (let i = 0; i + blk <= y.length; i += blk) { let s = 0; for (let j = i; j < i + blk; j++) s += y[j] * y[j]; rms.push(s / blk); }
-  let top = rms.reduce((a, b) => Math.max(a, b), 1e-12), loud = rms.filter(r => r > top * 1e-3);
-  let g = loud.length ? 10 ** (-18 / 20) / Math.sqrt(loud.reduce((a, b) => a + b, 0) / loud.length) : 1;
-  let peak = y.reduce((m, x) => Math.max(m, Math.abs(x)), 0) || 1;
-  g = Math.min(g, 0.89 / peak);
-  for (let i = 0; i < y.length; i++) y[i] *= g;
+  level(y, sr);
   return { audio: y, sr, f0, voiced, fps: FPS };
 }
 
@@ -300,8 +326,9 @@ let rvcs = {}, cv = null;
 async function transform(y, SR, f0, voiced, FPS, name, key, report) {
   let file = rvcFile(name);
   if (!file) throw new Error(`No RVC voice named ${name}`);
+  if (rvcBroken(name)) throw new Error(`${name} was installed with a converter that lost the words: install it again (Voices → Install the file…)`);
   await installContentVec(report);
-  report(`Changing the voice to ${name}`);
+  report(`Changing the voice (to ${name})`);
   cv ??= await ort.InferenceSession.create(CONTENTVEC, LEAN);
   let a16 = resample(y, SR, 16000);
   let feats = (await cv.run({ audio: new ort.Tensor('float32', a16, [1, a16.length]) })).features, [, F, DIM] = feats.dims, fd = feats.data;
@@ -330,7 +357,7 @@ if (process.send) {
   process.on('message', ({ id, plan }) => {
     queue = queue.then(async () => {
       try {
-        let { audio, sr } = await render(plan, stage => process.send({ id, stage }));
+        let { audio, sr } = await render(plan, stage => process.send({ id, stage }), (y, rate) => process.send({ id, base: wav(y, rate).toString('base64') }));
         process.send({ id, wav: wav(audio, sr).toString('base64') });
       } catch (err) { process.send({ id, error: err.message || String(err) }); }
     });

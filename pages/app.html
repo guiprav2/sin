@@ -1326,6 +1326,17 @@
                 >
                   <option wf-map="o of state.app.v.modeOpts" wf-value="o" class="max-w-48 truncate">{{o}}</option>
                 </select>
+                <span class="text-(--mute)">Words in</span>
+                <select
+                  aria-label="Language of the words"
+                  title="The language the words are written in, for a singer who sings it"
+                  wf-value="state.app.voiceForm.lang"
+                  wf-onchange="post('app.setVoice', 'lang')"
+                  class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-langPick"
+                  value="en"
+                >
+                  <option wf-map="o of state.app.v.langOpts" wf-value="o.id" class="max-w-48 truncate">{{o.name}}</option>
+                </select>
                 <span class="text-(--mute)">Voice</span>
                 <select
                   aria-label="RVC voice"
@@ -1363,11 +1374,19 @@
                 </button>
                 <button
                   wf-if="state.app.v.singLabel"
-                  title="Sing the phrases that changed since they were sung (they play on the stand-in until then)"
+                  title="Sing the phrases that changed since they were sung (they play on the stand-in until then). With notes or pattern copies selected (Ctrl-click adds a copy), only the phrases they&#39;re in, in the order you picked them"
                   wf-onclick="post('app.singNow')"
                   class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-[#f5cf45] hover:bg-[#f8dc72] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-sing"
                 >
                   {{state.app.v.singLabel}}
+                </button>
+                <button
+                  wf-if="state.app.v.stopLabel"
+                  title="Stop singing: the selected phrases, or with none selected, everything being sung. They play on the stand-in until they&#39;re sung again"
+                  wf-onclick="post('app.stopSinging')"
+                  class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-stop"
+                >
+                  {{state.app.v.stopLabel}}
                 </button>
                 <button
                   wf-if="state.app.v.lyricSel"
@@ -2654,7 +2673,7 @@
           </div>
           <div
             id="instr"
-            wf-if="state.app.v.inst"
+            wf-if="state.app.v.installing"
             class="shrink-0 grow px-2 py-2.5 flex flex-col gap-2 Shape"
           >
             <h2 class="font-semibold whitespace-nowrap h-7 flex items-center">
@@ -3319,6 +3338,50 @@
               value=""
             >
               Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+      <div
+        wf-if="state.app.v.installing"
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 InstallProgress"
+        hidden=""
+      >
+        <div
+          role="dialog"
+          aria-label="Installing a voice"
+          class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
+        >
+          <div class="flex items-baseline gap-3 mb-3">
+            <h2 class="flex-1 min-w-0 text-lg font-semibold truncate InstallProgress-title">
+              {{state.app.v.installing?.title}}
+            </h2>
+            <span class="shrink-0 max-w-16 truncate tabular-nums text-(--dim) InstallProgress-pct"
+              >{{state.app.v.installing?.pct}}</span
+            >
+          </div>
+          <div
+            class="h-2 rounded-full bg-(--line) overflow-hidden"
+            role="progressbar"
+            aria-label="Install progress"
+          >
+            <div
+              class="h-full bg-(--yel) transition-[width] InstallProgress-bar"
+              wf-class="{{state.app.v.installing?.bar}}"
+            ></div>
+          </div>
+          <p
+            class="mt-2 min-h-5 text-sm max-h-24 overflow-hidden line-clamp-4 InstallProgress-detail"
+            wf-class="{{state.app.v.installing?.failed ? 'text-(--red)' : 'text-(--dim)'}}"
+          >
+            {{state.app.v.installing?.detail}}
+          </p>
+          <div class="flex justify-end mt-4">
+            <button
+              wf-onclick="post('app.closeInstall')"
+              class="h-9 px-3 rounded whitespace-nowrap cursor-pointer bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink) focus-visible:outline-2 focus-visible:outline-(--red) InstallProgress-close"
+            >
+              {{state.app.v.installing?.button}}
             </button>
           </div>
         </div>

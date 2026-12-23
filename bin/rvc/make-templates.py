@@ -2,7 +2,7 @@
 # Makes the RVC templates in this folder: RVC's network (RVC-Project, MIT, see LICENSE-RVC) exported to ONNX once per
 # shape of model, with its weights left out (and gzipped). bin/rvc.mjs fills one with the weights of an RVC voice (.pth), in plain
 # JavaScript, so nobody who installs a voice needs Python. Run it only to add a shape (see SHAPES):
-#   python3 -P bin/rvc/make-templates.py
+#   python3 -P bin/rvc/make-templates.py [template names, to make only those]
 # It needs torch (CPU is enough) and onnx, and downloads RVC's code at the commit below.
 import gzip, os, sys, tempfile, urllib.request
 
@@ -50,7 +50,14 @@ def main():
     for version, sr, ups, upk in SHAPES:
         cfg = [1025, 32, 192, 192, 768, 2, 6, 3, 0, '1', [3, 7, 11], [[1, 3, 5]] * 3, ups, 512, upk, 109, 256, sr]
         out = os.path.join(here, name(cfg, version))
+        # (with names of templates given, only those: each takes a GB or two of memory to export)
+        if sys.argv[1:] and os.path.basename(out) not in sys.argv[1:]: continue
         net = SynthesizerTrnMsNSFsidM(*cfg, is_half=False, version=version).eval()
+        # Every weight its own random values: the exporter merges weights that are equal (an untrained network's layer
+        # norms are all ones and zeros, some of its flow's layers all zeros), and a merged weight would give every layer
+        # the first one's values once filled in
+        with torch.no_grad():
+            for p in net.parameters(): p.normal_()
         T = 200
         args = (torch.rand(1, T, 256 if version == 'v1' else 768), torch.tensor([T]).long(), torch.randint(5, 255, (1, T)), torch.rand(1, T) * 300 + 100, torch.LongTensor([0]))
         tmp = out + '.full'
@@ -59,6 +66,9 @@ def main():
         m = onnx.load(tmp)
         os.remove(tmp)
         keys = set(net.state_dict().keys())
+        names = {t.name for t in m.graph.initializer}
+        lost = [k for k in keys if not k.startswith('enc_q.') and 'net.' + k not in names and k in dict(net.named_parameters())]
+        assert not lost, 'weights merged or left out: %s' % lost[:8]
         for t in m.graph.initializer:
             # every weight is the voice's, by its name in the .pth after "net.": only its name, type and shape stay
             assert t.name.startswith('net.') and t.name[4:] in keys, t.name

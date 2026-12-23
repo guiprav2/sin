@@ -17,7 +17,7 @@ import * as Counterpoint from '../lib/counterpoint.js';
 import * as Follow from '../lib/follow.js';
 import * as EQ from '../lib/eq.js';
 import * as Sung from '../lib/sung.js';
-import { cleanVoice, cleanLyric, line as singLine, STAND } from '../lib/sing.js';
+import { cleanVoice, cleanLyric, line as singLine, STAND, LANGS } from '../lib/sing.js';
 import { compose, engrave } from '../lib/score.js';
 import { snake, zip } from '../lib/zip.js';
 import { OFF, store, touring } from '../lib/tour/mode.js';
@@ -160,7 +160,7 @@ export default class App {
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     sectionIds: [], sectionId: 0, sectionName: '', // The picked sections; sectionId is the one picked, if it's only one
     exportAsk: '', progress: null,
-    voiceForm: { singer: 'chiaki', mode: '', rvc: '', stand: 'synth' }, lyric: null, // lyric: the note whose words are being typed, { id, text } voicesOpen: false, voiceUrl: '', // A voice track's singer, as its selects show it, and the Voices list
+    voiceForm: { singer: 'chiaki', mode: '', rvc: '', stand: 'synth', lang: 'en' }, lyric: null, // lyric: the note whose words are being typed, { id, text } voicesOpen: false, voiceUrl: '', install: null, // install: the voice being installed, for its window: { what, stage, since, done, error, hidden } // A voice track's singer, as its selects show it, and the Voices list
     eqTrack: 0, eqName: '', eqRename: '', eqBypass: false, // eqBypass: hearing every track without its EQ, on this page only // The EQ editor: the track it's open for, and the names being typed for presets
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
@@ -241,12 +241,15 @@ export default class App {
     if (g) this.state.arpScope = g.name;
   }
 
-  selectCopy(c) {
+  // add: Ctrl- or ⌘-click, which adds the copy to what's selected, after it (so a voice track's phrases are sung in the
+  // order their copies were picked)
+  selectCopy(c, add = false) {
     if (c.track !== this.track.id) {
       this.state.trackId = c.track;
       this.frame();
+      add = false;
     }
-    this.select(c.notes.map(n => n.id), { g: c.g, c: c.c });
+    this.select(add ? [...this.sel, ...c.notes.map(n => n.id)] : c.notes.map(n => n.id), { g: c.g, c: c.c });
     this.reveal(c.s);
   }
 
@@ -834,7 +837,7 @@ export default class App {
     v.roll = !!track?.notes;
     // A voice track's phrases, over the notes they sing: striped while they're being sung
     v.sungBands = track?.type === 'voice' ? Sung.want(song, this.rate).filter(ph => ph.track === track && !ph.sketch && seen(ph.s, ph.b - ph.s)).map((ph, i) => this.vm('band' + i, {
-      label: ph.state === 'ready' ? '' : ph.state === 'dirty' ? 'Not sung yet' : Sung.describe(ph),
+      label: ph.state === 'ready' ? '' : ph.state === 'dirty' ? (ph.early ? 'Not in the RVC voice yet: plays without it' : 'Not sung yet') : Sung.describe(ph),
       cls: `${bem('PianoRoll-phrase', { t: ph.s })} ${span(ph.s, ph.b - ph.s)} ${ph.state === 'ready' ? 'border-t-2 border-[#72bcd4]/60' : ph.state === 'dirty' ? 'bg-[repeating-linear-gradient(135deg,#f5cf4524_0_10px,transparent_10px_20px)] border-t-2 border-[#f5cf45]' : ph.state === 'failed' ? 'bg-[#f0523f]/15 border-t-2 border-[#f0523f]' : 'bg-[repeating-linear-gradient(135deg,#72bcd41f_0_10px,transparent_10px_20px)] border-t-2 border-[#72bcd4] animate-pulse'}`,
     })) : [];
 
@@ -1039,27 +1042,45 @@ export default class App {
     let vv = singing && cleanVoice(track.voice);
     // Who sings (the bridge's voices, bin/voices.mjs), and the Voices list, to install more
     let K = Sung.known, me = singing && K.singers.find(x => x.id === vv.singer), through = singing && vv.rvc && K.rvc.find(x => x.name === vv.rvc);
-    v.singer = singing ? `${vv.rvc ? `Through ${vv.rvc}${vv.rvcKey ? ` (${vv.rvcKey > 0 ? '+' : ''}${vv.rvcKey})` : ''}. ` : ''}Vibrato ${vv.vib}, drift ${vv.drift ? vv.drift + '¢' : 'off'}, scoop ${vv.scoop || 'off'}` : '';
-    if (singing) Object.assign(state.voiceForm, { singer: vv.singer, mode: vv.mode || me?.modes?.[0] || '', rvc: vv.rvc, stand: vv.stand });
+    v.singer = singing ? `${vv.rvc ? `Through ${vv.rvc}${vv.rvcKey ? ` (${vv.rvcKey > 0 ? '+' : ''}${vv.rvcKey})` : ''}${through?.broken ? ' (installed with a converter that lost the words: install it again)' : ''}. ` : ''}Vibrato ${vv.vib}, drift ${vv.drift ? vv.drift + '¢' : 'off'}, scoop ${vv.scoop || 'off'}` : '';
+    if (singing) Object.assign(state.voiceForm, { singer: vv.singer, mode: vv.mode || me?.modes?.[0] || '', rvc: vv.rvc, stand: vv.stand, lang: vv.lang });
     v.standOpts = singing ? song.tracks.filter(t => t.type === 'synth').map(t => this.vm('st' + t.id, { id: String(t.id), name: `Like ${t.name}` })) : [];
+    // (the languages its singer sings natively)
+    v.langOpts = singing ? (me?.langs?.length ? me.langs : ['en']).map(l => this.vm('lg' + l, { id: l, name: LANGS[l] || l })) : [];
     v.singerOpts = singing ? [...(K.singers.length ? K.singers : [{ id: 'chiaki', name: 'CHiAKi' }]), ...(me || K.singers.length === 0 && vv.singer === 'chiaki' ? [] : [{ id: vv.singer, name: `${vv.singer} (not installed)` }])].map(x => this.vm('sg' + x.id, { id: x.id, name: x.name })) : [];
     v.modeOpts = me?.modes?.length > 1 ? me.modes : [];
     v.rvcOpts = singing ? [...K.rvc.map(x => x.name), ...(vv.rvc && !through ? [vv.rvc] : [])] : [];
     v.voiceCredit = singing ? [me?.credit, through?.credit].filter(Boolean).join(' · ') : '';
     v.sketching = singing && vv.sketch;
-    let dirty = singing ? Sung.want(song, this.rate).filter(ph => ph.track === track && ph.state === 'dirty').length : 0;
-    v.singLabel = dirty ? `Sing ${plural(dirty, 'changed phrase')}` : '';
+    // (with some of its notes selected, only the changed phrases they're in, in the order they were picked)
+    let dirty = singing ? Sung.want(song, this.rate).filter(ph => ph.track === track && ph.state === 'dirty') : [];
+    let chosen = dirty.filter(ph => ph.ids.some(id => this.sel.has(id))).length;
+    // Stop: the selected phrases being sung, or else all, on every voice track
+    let busy = Sung.want(song, this.rate).filter(ph => ph.state === 'singing'), busySel = busy.filter(ph => ph.ids.some(id => this.sel.has(id))).length;
+    v.stopLabel = !busy.length ? '' : busySel ? `Stop ${plural(busySel, 'selected phrase')}` : `Stop singing (${busy.length})`;
+    v.singLabel = !dirty.length ? '' : chosen ? `Sing ${plural(chosen, 'selected phrase')}` : `Sing ${plural(dirty.length, 'changed phrase')}`;
     v.sketchLabel = singing && vv.sketch ? 'Sing it' : 'Sketch instead';
     v.lyricSel = singing && this.track.notes.some(n => this.sel.has(n.id));
     v.voicesLabel = state.voicesOpen ? 'Hide voices' : 'Voices…';
     v.localBridge = Bridge.isLocal();
     let gone = name => this.vm('vg' + name, { name, cls: 'Voices-installed' });
+    // The install window: what, how it's going (with a bar when the words say how much: "(12 of 244 MB)"), and how it ended
+    let ij = state.install, of = ij && /\(([\d.]+) of ([\d.]+) MB\)/.exec(ij.stage), part = of ? Math.min(100, Math.round((100 * +of[1]) / +of[2])) : null;
+    v.installing = ij && !ij.hidden ? {
+      title: ij.done ? 'Installed' : ij.error ? 'Not installed' : `Installing ${ij.what}`,
+      detail: ij.done || ij.error || `${ij.stage.replace(/\s*\(.*\)$/, '')}… ${Math.round((Date.now() - ij.since) / 1000)} s${of ? ` (${of[1]} of ${of[2]} MB)` : ''}`,
+      pct: ij.done ? '100%' : part === null ? '' : part + '%',
+      bar: ij.done ? 'w-full' : ij.error ? 'w-full bg-(--red)' : part === null ? 'w-1/3 animate-pulse' : `w-[${part}%]`,
+      button: ij.done || ij.error ? 'Close' : 'Hide (it keeps going)',
+      failed: !!ij.error,
+    } : null;
     v.installs = [...Sung.installing.values()].map((j, i) => this.vm('vi' + i, { text: `${j.what}: ${j.stage}…` }));
     v.catalog = state.voicesOpen ? K.catalog.map(c => this.vm('vc' + c.id, {
       id: c.id, name: c.name, page: c.page || '', terms: c.terms, installed: c.installed,
       kind: c.kind === 'rvc' ? 'RVC voice' : 'Singer',
-      badge: c.installed ? 'Installed' : c.ships ? `Free · ${c.size} MB` : c.manual ? 'Download it yourself' : `Own risk · ${c.size} MB`,
-      install: c.installed ? '' : c.manual ? 'Install the file…' : c.ships ? 'Install' : 'Install at my own risk',
+      badge: c.styles && c.have ? `${Math.min(c.have, c.styles)} of ${c.styles} installed` : c.installed ? 'Installed' : c.ships ? `Free · ${c.size} MB` : c.manual ? 'Download it yourself' : `Own risk · ${c.size} MB`,
+      // (one you download yourself can always be installed again, or the rest of its files added: Amitaro's styles)
+      install: c.manual ? (c.styles ? (!c.have ? 'Install the files…' : c.have < c.styles ? `Install the other ${c.styles - c.have}…` : 'Install again…') : c.installed ? 'Install again…' : 'Install the file…') : c.installed ? '' : c.ships ? 'Install' : 'Install at my own risk',
       cls: bem('Voices-voice', { v: c.id }) + (c.installed ? '' : ' opacity-90'),
     })) : [];
     // voices installed by hand, not from the catalog
@@ -1659,7 +1680,8 @@ export default class App {
     // A voice track sings its phrases as they come back from the singer, each a clip starting before its first note
     // and until a phrase is sung, its stand-in plays its notes (voice.stand: a soft synth, or another track's instrument)
     for (let ph of Sung.want(this.song, this.rate)) {
-      if (ph.state === 'ready') { out.push({ t: ph.track, s: ph.a, clip: { sung: ph.key } }); continue; }
+      // (with an RVC voice still to come, what the singer sang before it plays instead of the stand-in)
+      if (ph.state === 'ready' || ph.early) { out.push({ t: ph.track, s: ph.a, clip: { sung: ph.key } }); continue; }
       let stand = this.standIn(ph.track);
       if (!stand) continue;
       let ids = new Set(ph.ids);
@@ -2171,10 +2193,11 @@ export default class App {
     return zip(files);
   }
 
-  pick(accept) {
+  // many: several files, as an array
+  pick(accept, many = false) {
     return new Promise(resolve => {
-      let input = Object.assign(document.createElement('input'), { type: 'file', accept });
-      input.onchange = () => resolve(input.files[0]);
+      let input = Object.assign(document.createElement('input'), { type: 'file', accept, multiple: !!many });
+      input.onchange = () => resolve(many ? [...input.files] : input.files[0]);
       input.click();
     });
   }
@@ -2443,7 +2466,7 @@ export default class App {
       // (every 2 s, never while playing, and never piling up: with the singer taking the CPU, a redraw can take long)
       let ticking = false;
       setInterval(() => {
-        if (ticking || !Sung.busy() || this.dragging || this.state.playing) return;
+        if (ticking || !(Sung.busy() || (this.state.install && !this.state.install.hidden)) || this.dragging || this.state.playing) return;
         ticking = true;
         requestAnimationFrame(() => { this.refresh(); d.update(); ticking = false; });
       }, 2000);
@@ -2822,12 +2845,13 @@ export default class App {
       if (this.state.voicesOpen) Sung.voices().catch(err => this.say(err.message));
       this.refresh();
     },
-    // A voice from the catalog (id), or the user's own, from a link or a file (how: 'url' or 'file')
+    // A voice from the catalog (id), or the user's own, from a link or files (how: 'url' or 'file'). Several files (as
+    // Amitaro's styles, one zip each) are installed one after another.
     installVoice: async (id, how) => {
-      let c = id && Sung.known.catalog.find(x => x.id === id), agree = false, file = null;
+      let c = id && Sung.known.catalog.find(x => x.id === id), agree = false, files = [null];
       if (c?.manual || how === 'file') {
-        file = await this.pick('.zip,.oudep,.pth,.onnx');
-        if (!file) return;
+        files = await this.pick('.zip,.oudep,.pth,.onnx', true);
+        if (!files?.length) return;
       }
       if (!c?.ships) {
         let what = c ? `${c.name}\n\n${c.terms}` : 'A voice that isn\'t in Sin\'s catalog: its terms are whatever its makers set, and it may be someone\'s voice used without their consent.';
@@ -2836,12 +2860,30 @@ export default class App {
       }
       let url = how === 'url' ? this.state.voiceUrl.trim() : undefined;
       if (how === 'url' && !/^https:\/\//.test(url || '')) return this.say('A voice’s link starts with https://');
-      try {
-        let out = await Sung.install({ catalog: c?.id, url, file, agree });
-        let names = [...out.singers, ...out.rvc];
-        this.say(`Installed ${names.join(', ')}. ${c?.credit ? 'Credit: ' + c.credit : 'Credit it as its makers ask.'}`);
-        if (how === 'url') this.state.voiceUrl = '';
-      } catch (err) { this.say(`Couldn't install it: ${err.message}`); }
+      let job = (this.state.install = { what: '', stage: 'Starting', since: Date.now(), done: null, error: null, hidden: false }), names = [], failed = [];
+      let onStage = stage => { if (this.state.install === job && stage !== job.stage) { job.stage = stage; job.since = Date.now(); this.refresh(); d.update(); } };
+      for (let [i, file] of files.entries()) {
+        Object.assign(job, { what: `${files.length > 1 ? `${i + 1} of ${files.length}: ` : ''}${file?.name || c?.name || url}`, stage: file ? 'Sending the file' : 'Starting', since: Date.now() });
+        this.refresh(); d.update();
+        try {
+          let out = await Sung.install({ catalog: c?.id, url, file, agree, onStage });
+          names.push(...out.singers, ...out.rvc);
+        } catch (err) { failed.push(`${file?.name || c?.name || url}: ${err.message}`); }
+      }
+      if (names.length) job.done = `Installed ${names.join(', ')}. ${c?.credit ? 'Credit: ' + c.credit : 'Credit it as its makers ask.'}`;
+      if (failed.length) job.error = `${names.length ? job.done + ' ' : ''}Couldn't install ${failed.join('; ')}`;
+      this.say(job.error || job.done);
+      if (how === 'url' && names.length) this.state.voiceUrl = '';
+      // (a window hidden while it went is done with)
+      if (this.state.install === job && job.hidden) this.state.install = null;
+      this.refresh();
+    },
+    // The install window: hidden, it keeps going (the Voices list says how); once done, closed
+    closeInstall: () => {
+      let job = this.state.install;
+      if (!job) return;
+      if (job.done || job.error) this.state.install = null;
+      else job.hidden = true;
       this.refresh();
     },
     removeVoice: async id => {
@@ -2862,9 +2904,14 @@ export default class App {
       setTimeout(() => { let n = Sung.sing(this.song, this.rate, t); this.say(n ? `Singing ${plural(n, 'phrase')} of ${t.name}.` : `${t.name} is sung.`); this.refresh(); }, 1500);
     },
     // Sings what changed on a voice track since it was sung (the dirty phrases, which play on the stand-in till then)
+    stopSinging: () => {
+      let n = Sung.stop(this.song, this.rate, [...this.sel].filter(id => Sung.want(this.song, this.rate).some(ph => ph.state === 'singing' && ph.ids.includes(id))));
+      this.say(n ? `Stopped ${plural(n, 'phrase')}: they play on the stand-in until they're sung.` : 'Nothing was being sung.');
+      this.refresh();
+    },
     singNow: (id = this.track?.id) => {
       let t = this.song.tracks.find(t => t.id === id);
-      if (t?.type === 'voice') Sung.sing(this.song, this.rate, t);
+      if (t?.type === 'voice') Sung.sing(this.song, this.rate, t, t === this.track ? [...this.sel] : []);
       this.refresh();
     },
     // The words of the first selected note of a voice track, typed in place
@@ -2917,7 +2964,7 @@ export default class App {
       if (clip) {
         this.select([], null);
         this.clipId = clip.id;
-      } else if (copy) this.selectCopy(copy);
+      } else if (copy) this.selectCopy(copy, ev.ctrlKey || ev.metaKey);
       else {
         this.select([], null);
         if (track.notes) this.reveal(u);
@@ -3000,7 +3047,7 @@ export default class App {
 
     copyDown: (ev, key) => {
       let c = G.copies(this.song).find(c => c.key === key);
-      this.selectCopy(c);
+      this.selectCopy(c, ev.ctrlKey || ev.metaKey);
       this.refresh();
       this.dragNotes(ev, false);
     },

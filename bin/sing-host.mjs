@@ -9,7 +9,8 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SINGER } from '../lib/sing.js';
 import { rvcFile, DIR } from './sing-install.mjs';
-import { list, singerDir, CATALOG } from './voices.mjs';
+import { list, singerDir, CATALOG, rvcBroken } from './voices.mjs';
+import { baseWav } from './sing-base.mjs';
 
 let here = path.dirname(fileURLToPath(import.meta.url)), dir = path.resolve(here, '..', '.sin-bridge', 'sung');
 let child = null;
@@ -21,7 +22,7 @@ let fin = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
 let str = (x, max) => typeof x === 'string' && x.length <= max && !/[\u0000-\u001f]/.test(x);
 // Only what a plan has, in its bounds: a phrase is up to 48 notes and a minute long.
 function check(plan) {
-  if (!plan || typeof plan !== 'object' || typeof plan.singer !== 'string' || !SINGER.test(plan.singer) || (plan.mode !== undefined && !str(plan.mode, 64)) || !fin(plan.vib, 0, 1) || !fin(plan.drift ?? 0, 0, 30) || !fin(plan.scoop ?? 0, 0, 2)) return null;
+  if (!plan || typeof plan !== 'object' || typeof plan.singer !== 'string' || !SINGER.test(plan.singer) || (plan.mode !== undefined && !str(plan.mode, 64)) || !fin(plan.vib, 0, 1) || !fin(plan.drift ?? 0, 0, 30) || !fin(plan.scoop ?? 0, 0, 2) || (plan.lang !== undefined && plan.lang !== 'pt' && plan.lang !== 'ja') || (plan.rules !== undefined && !(Number.isInteger(plan.rules) && plan.rules >= 0 && plan.rules < 1000))) return null;
   let notes = plan.notes;
   if (!Array.isArray(notes) || !notes.length || notes.length > 48) return null;
   let out = [];
@@ -30,7 +31,7 @@ function check(plan) {
     out.push({ t0: n.t0, t1: n.t1, p: n.p, w: n.w, ...(n.ph !== undefined ? { ph: n.ph } : {}) });
   }
   if (plan.rvc !== undefined && (!str(plan.rvc, 64) || !fin(plan.rvcKey ?? 0, -24, 24))) return null;
-  return { singer: plan.singer, ...(plan.mode ? { mode: plan.mode } : {}), vib: plan.vib, drift: plan.drift ?? 0, scoop: plan.scoop ?? 0, ...(plan.rvc ? { rvc: plan.rvc, rvcKey: plan.rvcKey ?? 0 } : {}), notes: out };
+  return { singer: plan.singer, ...(plan.mode ? { mode: plan.mode } : {}), ...(plan.lang ? { lang: plan.lang, ...(plan.rules !== undefined ? { rules: plan.rules } : {}) } : {}), vib: plan.vib, drift: plan.drift ?? 0, scoop: plan.scoop ?? 0, ...(plan.rvc ? { rvc: plan.rvc, rvcKey: plan.rvcKey ?? 0 } : {}), notes: out };
 }
 
 // The bridge hands the singer one phrase at a time and keeps the rest in line here, so a phrase nobody wants any more
@@ -41,8 +42,10 @@ function start() {
   let me = (child = fork(path.join(here, 'singer.mjs'), [], { execArgv: ['--max-old-space-size=4000'], stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }));
   // Below everything else, so the page and its playback stay smooth while it sings
   try { os.setPriority(child.pid, 15); } catch { /* not allowed here */ }
-  child.on('message', ({ id, wav, error, stage }) => {
+  child.on('message', ({ id, wav, error, stage, base }) => {
     if (id !== now?.id) return;
+    // what the singer sang before the RVC voice, to play till that's done
+    if (base) { if (now.ws.readyState === 1) now.ws.send(JSON.stringify({ type: 'sing', id, base })); return; }
     if (stage) {
       // (while it downloads what it needs, see sing-install.mjs, it's never stopped: that would start the download over)
       if (/^(Downloading|Installing|Checking|Unpacking)/.test(stage)) now.installing = true;
@@ -97,13 +100,33 @@ export async function render(ws, { id, plan, cached }) {
   if (!singerDir(plan.singer) && !CATALOG.some(c => c.id === plan.singer && c.kind === 'diffsinger' && c.ships)) return { id, error: `The bridge has no singer called ${plan.singer}: install it (Voices)` };
   if (plan.rvc && !rvcFile(plan.rvc)) return { id, error: `The bridge has no RVC voice named ${plan.rvc}: install it (Voices)` };
   let key = crypto.createHash('sha256').update(version() + JSON.stringify(plan)).digest('hex'), file = path.join(dir, key + '.wav');
-  try { return { id, wav: (await fs.promises.readFile(file)).toString('base64') }; } catch { /* not sung yet */ }
-  if (cached === true) return { id, missing: true };
+  try {
+    // (sung through an RVC voice before it was installed again: no longer its voice)
+    if (plan.rvc && (rvcBroken(plan.rvc) || (await fs.promises.stat(file)).mtimeMs < fs.statSync(rvcFile(plan.rvc)).mtimeMs)) throw new Error('stale');
+    return { id, wav: (await fs.promises.readFile(file)).toString('base64') };
+  } catch { /* not sung yet */ }
+  // (with an RVC voice, what the singer sang before it, if that's kept: played till the RVC voice is done)
+  let early = () => {
+    if (!plan.rvc) return undefined;
+    try {
+      let b = baseWav(version(), plan);
+      if (b) return b.toString('base64');
+      // (sung before the singer kept what it sang before RVC voices: the phrase sung with no RVC voice is the same sound)
+      let { rvc, rvcKey, ...bare } = plan, plain = path.join(dir, crypto.createHash('sha256').update(version() + JSON.stringify(bare)).digest('hex') + '.wav');
+      return fs.existsSync(plain) ? fs.readFileSync(plain).toString('base64') : undefined;
+    } catch { return undefined; }
+  };
+  if (cached === true) return { id, missing: true, base: early() };
+  { let b = early(); if (b && ws.readyState === 1) ws.send(JSON.stringify({ type: 'sing', id, base: b })); }
   if (line.filter(j => j.ws === ws).length >= 64) return { id, error: 'Too many phrases waiting' };
-  let out = await new Promise(done => {
-    line.push({ id, ws, plan, done });
-    next();
-  });
+  // (the same phrase asked again while it's in line or being sung, as by another page: sung once, for both)
+  let same = [now, ...line].find(j => j && j.key === key && !j.stopped);
+  if (same) { let r = await same.result; if (r.error !== 'stopped') return { id, ...r }; }
+  let job = { id, ws, plan, key };
+  job.result = new Promise(done => { job.done = done; });
+  line.push(job);
+  next();
+  let out = await job.result;
   if (out.wav) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFile(file, Buffer.from(out.wav, 'base64'), () => {});

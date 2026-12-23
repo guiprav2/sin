@@ -27,8 +27,10 @@ import { pathToFileURL } from 'node:url';
 import { DIR, download, sha256, unzip, zipEntries, RVC_NAME } from './sing-install.mjs';
 import { parseYaml } from './yaml.mjs';
 import { pthToOnnx } from './rvc.mjs';
+import zlib from 'node:zlib';
 
 let DS = path.join(DIR, 'ds'), RVC = path.join(DIR, 'rvc'), VOC = path.join(DIR, 'vocoders');
+let TEMPLATES = path.join(path.dirname(new URL(import.meta.url).pathname), 'rvc');
 let MB = n => Math.round(n / 1048576);
 let GH = (repo, tag, file) => `https://github.com/${repo}/releases/download/${tag}/${file}`;
 
@@ -86,7 +88,19 @@ export let CATALOG = [
     terms: 'The free character Tsukuyomi-chan, in her voice actor\'s own voice. Any use, commercial too, without asking. Not allowed: campaigning for or against a politics, religion or ideology, criticizing or attacking real people, groups or products, or infringing anyone\'s rights. Don\'t publish what you make with it as material for others to reuse, and don\'t pass the model on. Full terms: https://tyc.rei-yumesaki.net/work/software/rvc/terms/',
   },
   {
-    id: 'amitaro', kind: 'rvc', name: 'Amitaro (5 styles)', manual: true, size: 0,
+    id: 'seinen', kind: 'rvc', name: 'Sawayaka na Seinen (Matsukaze, male)', manual: true, size: 0,
+    page: 'https://booth.pm/ja/items/4768759',
+    credit: 'RVC Model: 爽やかな青年, voice by 松風 (Matsukaze), model by mossan-hoshi (CC BY)',
+    terms: 'A young man\'s voice, made from the ITA corpus recordings of 松風 (Matsukaze), who agreed to its release. CC BY: any use, commercial too, and passing it on, as long as you credit 松風. BOOTH needs you to sign in to download, even free, so download the v2 zip yourself and install the file.',
+  },
+  {
+    id: 'shikidaigen', kind: 'rvc', name: 'Shiki Daigen (old man, made for singing)', manual: true, size: 0,
+    page: 'https://booth.pm/ja/items/5052012',
+    credit: 'RVC Model: 式大元 (Shiki Daigen), from the 式狼縁・式大元 official shop',
+    terms: 'The official RVC voices of the character 式大元 (ShikiGTS for speech and singing, ShikiGD a little gritty, ShikiG bright, for singing). Commercial use allowed; nothing against public order, nothing political, religious or criminal. Not to be passed on as it is (only merged into another model). Used as the character 式大元, follow the character\'s own terms, linked from its page. BOOTH needs you to sign in to download, even free (the ¥0 standard version), so download it yourself and install the file.',
+  },
+  {
+    id: 'amitaro', kind: 'rvc', name: 'Amitaro (5 styles)', manual: true, size: 0, styles: 5,
     page: 'https://amitaro.net/synth/rvc/',
     credit: 'RVC Model: Amitaro\'s Voice Material Studio (https://amitaro.net/)',
     terms: 'Free, commercial use allowed, credit required. All ages only: nothing sexual (not even below 18+), no gore, politics, religion, hate, impersonation or deepfakes. She asks that nobody but you download her models (no direct links or apps fetching them), so download the zip from her page yourself and install the file.',
@@ -106,6 +120,20 @@ export function modes(root) {
     return (cfg.speakers || []).map(s => path.basename(String(s)));
   } catch { return []; }
 }
+// The languages a voicebank sings natively, of those Sin can write sounds for (en, ja, pt): by the prefixes of its sounds
+// (en/aa, ja/ka, pt/a), or for banks that write them bare, by sounds only that language has (ARPAbet's aa, romaji's ky).
+export function langs(root) {
+  try {
+    let cfg = parseYaml(fs.readFileSync(path.join(root, 'dsconfig.yaml'), 'utf8')), file = path.join(root, String(cfg.phonemes)), text = fs.readFileSync(file, 'utf8');
+    let names = file.endsWith('.json') ? Object.keys(JSON.parse(text)) : text.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean);
+    let out = new Set();
+    for (let n of names) if (/^(en|ja|pt)\//.test(n)) out.add(n.slice(0, 2));
+    let bare = new Set(names.filter(n => !n.includes('/')));
+    if (bare.has('aa') && bare.has('ae')) out.add('en');
+    if (bare.has('N') && bare.has('ky') && bare.has('ts')) out.add('ja');
+    return ['en', 'ja', 'pt'].filter(l => out.has(l));
+  } catch { return []; }
+}
 export function singers() {
   migrate();
   let out = [];
@@ -113,24 +141,57 @@ export function singers() {
     let root = path.join(DS, id);
     if (!ID.test(id) || !fs.existsSync(path.join(root, 'dsconfig.yaml'))) continue;
     let meta = read(path.join(root, 'sin.json')) || CATALOG.find(c => c.id === id) || {};
-    out.push({ id, name: meta.name || id, modes: modes(root), credit: meta.credit || '', terms: meta.terms || '', page: meta.page || '', ownRisk: !!meta.ownRisk });
+    out.push({ id, name: meta.name || id, modes: modes(root), langs: langs(root), credit: meta.credit || '', terms: meta.terms || '', page: meta.page || '', ownRisk: !!meta.ownRisk });
   }
   return out;
 }
 export let singerDir = id => (ID.test(id) && fs.existsSync(path.join(DS, id, 'dsconfig.yaml')) ? path.join(DS, id) : null);
+// RVC voices Sin made from one of its templates (bin/rvc/) before they were fixed: those templates had merged some
+// weights, so the voice lost the words (it hummed). Told by how many weights the voice's network has: the templates'
+// numbers now. Such a voice has to be installed again from its file.
+function* fields(buf) {
+  let i = 0, vi = () => { let v = 0, m = 1, b; do { b = buf[i++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; };
+  while (i < buf.length) {
+    let k = vi(), f = Math.floor(k / 8), w = k & 7, val;
+    if (w === 0) val = vi(); else if (w === 1) { val = null; i += 8; } else if (w === 2) { let n = vi(); val = buf.subarray(i, i + n); i += n; } else if (w === 5) { val = null; i += 4; } else return;
+    yield { f, val };
+  }
+}
+let weightsIn = buf => { let n = 0, maker = ''; for (let x of fields(buf)) { if (x.f === 2 && x.val) maker = x.val.toString(); if (x.f === 7) for (let g of fields(x.val)) if (g.f === 5) n++; } return { n, maker }; };
+let goodCounts = null, brokenAt = new Map(); // stamp → broken
+export function rvcBroken(name) {
+  let stamp = rvcStamp(name);
+  if (!stamp) return false;
+  if (brokenAt.has(name + '@' + stamp)) return brokenAt.get(name + '@' + stamp);
+  let broken = false;
+  try {
+    goodCounts ??= new Set(fs.readdirSync(TEMPLATES).filter(f => f.endsWith('.onnx.gz')).map(f => weightsIn(zlib.gunzipSync(fs.readFileSync(path.join(TEMPLATES, f)))).n));
+    let { n, maker } = weightsIn(fs.readFileSync(path.join(RVC, name + '.onnx')));
+    broken = maker === 'sin make-templates.py' && !goodCounts.has(n);
+  } catch { /* unreadable: the singer says so */ }
+  brokenAt.set(name + '@' + stamp, broken);
+  return broken;
+}
+
+// Changes whenever an RVC voice is installed again (converted again, or another file under its name): what it sang
+// before isn't its voice any more (see sing-host.mjs and lib/sung.js)
+export function rvcStamp(name) {
+  try { let st = fs.statSync(path.join(RVC, name + '.onnx')); return `${st.size}-${Math.round(st.mtimeMs)}`; } catch { return ''; }
+}
 export function rvcs() {
   let out = [];
   for (let f of fs.existsSync(RVC) ? fs.readdirSync(RVC) : []) {
     if (!f.endsWith('.onnx') || !RVC_NAME.test(f.slice(0, -5))) continue;
     let name = f.slice(0, -5), meta = read(path.join(RVC, name + '.json')) || {};
-    out.push({ name, sr: meta.sr || 0, from: meta.from || '', credit: meta.credit || '', terms: meta.terms || '', page: meta.page || '', ownRisk: meta.ownRisk ?? true });
+    out.push({ name, stamp: rvcStamp(name), ...(rvcBroken(name) ? { broken: true } : {}), sr: meta.sr || 0, from: meta.from || '', credit: meta.credit || '', terms: meta.terms || '', page: meta.page || '', ownRisk: meta.ownRisk ?? true });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 export function list() {
   let s = singers(), r = rvcs();
   let installed = c => (c.kind === 'diffsinger' ? s.some(x => x.id === c.id) : r.some(x => x.from === c.id));
-  return { singers: s, rvc: r, catalog: CATALOG.map(({ url, sums, sha256, ...c }) => ({ ...c, installed: installed(c) })) };
+  // (have: how many of its voices are installed, for those that come as several files, like Amitaro's styles)
+  return { singers: s, rvc: r, catalog: CATALOG.map(({ url, sums, sha256, ...c }) => ({ ...c, installed: installed(c), ...(c.kind === 'rvc' ? { have: r.filter(x => x.from === c.id).length } : {}) })) };
 }
 
 // --- installing ---
@@ -283,7 +344,7 @@ if (main && process.send) {
     });
   });
 } else if (main) {
-  let [cmd, what, ...rest] = process.argv.slice(2), flag = f => rest.includes(f), opt = f => rest[rest.indexOf(f) + 1];
+  let [cmd, what, ...rest] = process.argv.slice(2), flag = f => rest.includes(f), opt = f => (rest.includes(f) ? rest[rest.indexOf(f) + 1] : undefined);
   if (cmd === 'install' && what) {
     let src = CATALOG.some(c => c.id === what) ? { catalog: what } : /^https:\/\//.test(what) ? { url: what } : { file: path.resolve(what) };
     if (src.file && opt('--catalog')) src.catalog = opt('--catalog');

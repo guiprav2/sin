@@ -171,7 +171,7 @@ function template(pth) {
 
 // Writes the ONNX model for an RVC voice (.pth) to out. Returns { sr, version, info }.
 export function pthToOnnx(file, out) {
-  let pth = readPth(file), { file: tpl, sr } = template(pth), model = zlib.gunzipSync(fs.readFileSync(tpl)), parts = [], used = 0;
+  let pth = readPth(file), { file: tpl, sr } = template(pth), model = zlib.gunzipSync(fs.readFileSync(tpl)), parts = [], used = 0, filled = new Set();
   for (let f of fields(model)) {
     if (f.field !== 7) { parts.push(f.raw); continue; }
     let graph = [];
@@ -185,6 +185,7 @@ export function pthToOnnx(file, out) {
       }
       // (named as in the .pth, after "net.")
       let key = name.replace(/^net\./, ''), w = pth.weights.get(key);
+      filled.add(key);
       if (!w) throw new Error(`This RVC voice has no ${key}`);
       // (only the speakers' table may differ in size)
       if (key !== 'emb_g.weight' && dims.length && w.shape.join() !== dims.join()) throw new Error(`This RVC voice's ${key} is ${w.shape.join('×')}, not ${dims.join('×')}`);
@@ -195,6 +196,10 @@ export function pthToOnnx(file, out) {
     parts.push(bytesField(7, Buffer.concat(graph)));
   }
   if (!used) throw new Error('Damaged template');
+  // every weight the network has must have had a place in the template (a template that merged some would give their
+  // layers another layer's values)
+  let left = [...pth.weights.keys()].filter(k => !k.startsWith('enc_q.') && !filled.has(k));
+  if (left.length) throw new Error(`The RVC template for this voice is out of date (no place for ${left.slice(0, 3).join(', ')}): run bin/rvc/make-templates.py`);
   fs.writeFileSync(out + '.tmp', Buffer.concat(parts));
   fs.renameSync(out + '.tmp', out);
   return { sr, version: pth.version, info: typeof pth.info === 'string' ? pth.info.slice(0, 200) : '' };
