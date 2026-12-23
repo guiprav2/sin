@@ -160,7 +160,12 @@ export default class App {
     keysOct: 0, playing: false, recording: false, loading: false, menu: '', fontId: '', soundQuery: '', message: '', arpScope: 'Chords',
     sectionIds: [], sectionId: 0, sectionName: '', // The picked sections; sectionId is the one picked, if it's only one
     exportAsk: '', progress: null,
-    voiceForm: { singer: 'chiaki', mode: '', rvc: '', stand: 'synth', lang: 'en' }, lyric: null, // lyric: the note whose words are being typed, { id, text } voicesOpen: false, voiceUrl: '', install: null, // install: the voice being installed, for its window: { what, stage, since, done, error, hidden } // A voice track's singer, as its selects show it, and the Voices list
+    sounds: null, // While Sin waits for the song's instruments: its window, { title, detail, bar, late } (see soundsReady)
+    songs: null, // The Open song window, while it's open: { list, error }, list being the demos in songs/index.json (null while loading)
+    voiceForm: { singer: 'chiaki', mode: '', rvc: '', stand: 'synth', lang: 'en' }, // A voice track's singer, as its selects show it
+    lyric: null, // The note whose words are being typed: { id, text }
+    voicesOpen: false, voiceUrl: '', // The Voices list
+    install: null, // The voice being installed, for its window: { what, stage, since, done, error, hidden }
     eqTrack: 0, eqName: '', eqRename: '', eqBypass: false, // eqBypass: hearing every track without its EQ, on this page only // The EQ editor: the track it's open for, and the names being typed for presets
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
@@ -676,7 +681,7 @@ export default class App {
   }
 
   async hostSession() {
-    if (touring) return this.say(OFF);
+    if (touring && !this.tour.shareable) return this.say('Take over the tour first: click anywhere in Sin, then Share.');
     if (this.session) return this.state.session;
     let s = (this.session = new Session(this.sessionEvents()));
     try { await s.host(); } catch (err) {
@@ -1050,7 +1055,9 @@ export default class App {
     v.singerOpts = singing ? [...(K.singers.length ? K.singers : [{ id: 'chiaki', name: 'CHiAKi' }]), ...(me || K.singers.length === 0 && vv.singer === 'chiaki' ? [] : [{ id: vv.singer, name: `${vv.singer} (not installed)` }])].map(x => this.vm('sg' + x.id, { id: x.id, name: x.name })) : [];
     v.modeOpts = me?.modes?.length > 1 ? me.modes : [];
     v.rvcOpts = singing ? [...K.rvc.map(x => x.name), ...(vv.rvc && !through ? [vv.rvc] : [])] : [];
-    v.voiceCredit = singing ? [me?.credit, through?.credit].filter(Boolean).join(' · ') : '';
+    // (a singer's credit can say how to credit it under an RVC voice: "Vocal: X. Through an RVC voice: Guide Vocal: X")
+    let [alone, guide] = String(me?.credit || '').split(/\.?\s*Through an RVC voice:\s*/);
+    v.voiceCredit = singing ? [through ? guide || alone : alone, through?.credit].filter(Boolean).join(' · ') : '';
     v.sketching = singing && vv.sketch;
     // (with some of its notes selected, only the changed phrases they're in, in the order they were picked)
     let dirty = singing ? Sung.want(song, this.rate).filter(ph => ph.track === track && ph.state === 'dirty') : [];
@@ -1073,6 +1080,18 @@ export default class App {
       bar: ij.done ? 'w-full' : ij.error ? 'w-full bg-(--red)' : part === null ? 'w-1/3 animate-pulse' : `w-[${part}%]`,
       button: ij.done || ij.error ? 'Close' : 'Hide (it keeps going)',
       failed: !!ij.error,
+    } : null;
+    // The Open song window: each demo song, and whether one is on its way
+    let so = state.songs;
+    v.songs = so ? {
+      loading: !so.list,
+      error: so.error || '',
+      list: (so.list || []).map(x => this.vm('vs' + x.file, {
+        name: x.name, file: x.file, about: x.about || '',
+        meta: [x.tempo && `${x.tempo} BPM`, x.key, x.sings && 'Sings'].filter(Boolean).join(' · '),
+        busy: so.loading === x.file,
+        cls: bem('SongPicker-song', { s: x.name }) + (so.loading && so.loading !== x.file ? ' opacity-50' : ''),
+      })),
     } : null;
     v.installs = [...Sung.installing.values()].map((j, i) => this.vm('vi' + i, { text: `${j.what}: ${j.stage}…` }));
     v.catalog = state.voicesOpen ? K.catalog.map(c => this.vm('vc' + c.id, {
@@ -1577,32 +1596,69 @@ export default class App {
     v.soundNote = !font ? `${plain}: shape the sound with the controls below.` : !font.presets ? (this.fontError || 'Opening…') : v.presets.length ? '' : state.soundQuery ? 'No instrument matches.' : drums ? 'This SoundFont has no drum kits.' : 'This SoundFont has only drum kits.';
   }
 
+  // The instruments the song uses that aren't ready yet, one each.
+  missingSounds() {
+    let out = new Map();
+    for (let { inst } of this.song.tracks) if (inst && !SoundFont.ready(inst)) out.set([inst.font, inst.bank, inst.prog].join(), inst);
+    return out;
+  }
+
   // Gets the instruments the song uses. Resolves once they're all ready, or known to be unavailable.
-  loadSounds(retry) {
+  // done(inst) is called as each one is ready, or has failed.
+  loadSounds(retry, done = () => {}) {
     if (retry) this.badSounds.clear();
-    return Promise.all(this.song.tracks.filter(t => t.inst && !SoundFont.ready(t.inst)).map(async ({ inst }) => {
-      let key = [inst.font, inst.bank, inst.prog].join();
-      if (this.badSounds.has(key)) return;
+    return Promise.all([...this.missingSounds()].map(async ([key, inst]) => {
+      if (this.badSounds.has(key)) return done(inst);
       try { await SoundFont.load(inst); } catch (err) {
-        if (this.badSounds.has(key)) return;
-        this.badSounds.add(key);
-        console.error(err);
-        this.say(`Couldn't load ${inst.name}, so a built-in sound is standing in. ${err.message}.`);
-        d.update();
+        if (!this.badSounds.has(key)) {
+          this.badSounds.add(key);
+          console.error(err);
+          this.say(`Couldn't load ${inst.name}, so a built-in sound is standing in. ${err.message}.`);
+        }
       }
+      done(inst);
+      d.update();
     }));
   }
 
   badSounds = new Set();
 
-  async soundsReady() {
-    if (this.song.tracks.every(t => !t.inst || SoundFont.ready(t.inst))) return;
-    let text = 'Loading sounds…';
-    this.say(text);
-    d.update();
-    await this.loadSounds(true);
-    if (this.state.message === text) this.state.message = '';
+  // Waits for the song's instruments, with a window that says how it's going (state.sounds) and lets the user go on
+  // without them: until one is in, its track plays on a built-in sound. Shared by everything waiting at the same time.
+  soundsReady() {
+    if (!this.missingSounds().size) return Promise.resolve();
+    if (this.soundsWait) return this.soundsWait;
+    let missing = this.missingSounds(), names = [...missing.values()].map(x => x.name), done = 0, at = performance.now();
+    let show = now => {
+      let pct = Math.round((100 * done) / names.length);
+      this.state.sounds = {
+        title: done ? `Getting the sounds ready: ${done} of ${names.length}` : 'Getting the sounds ready',
+        detail: now ? `${now}…` : names.join(', '),
+        bar: done ? `w-[${pct}%]` : 'w-1/12 animate-pulse',
+        late: performance.now() - at > 15000,
+      };
+      d.update();
+    };
+    let left = new Set(names);
+    // Only shown if it takes a moment, so a quick load doesn't flash a window
+    let shown = setTimeout(() => show(names[0]), 400);
+    let late = setInterval(() => this.state.sounds && !this.state.sounds.late && show([...left][0]), 15500);
+    let skip = new Promise(r => (this.skipSounds = r));
+    this.soundsWait = Promise.race([skip, this.loadSounds(true, inst => {
+      done++;
+      left.delete(inst.name);
+      if (this.state.sounds) show([...left][0]);
+    })]).finally(() => {
+      clearTimeout(shown);
+      clearInterval(late);
+      this.soundsWait = this.skipSounds = null;
+      this.state.sounds = null;
+      d.update();
+    });
+    return this.soundsWait;
   }
+
+  soundsWait = null;
 
   // Opens a font's list of instruments in the picker.
   async showFont(id) {
@@ -2470,6 +2526,8 @@ export default class App {
         ticking = true;
         requestAnimationFrame(() => { this.refresh(); d.update(); ticking = false; });
       }, 2000);
+      // The song's instruments, before anything plays (Play would wait for them anyway, with the page looking stuck)
+      this.soundsReady();
       if (touring) this.tour.init();
       else Bridge.start(this.harness, this.onBridge);
       this.onBridge();
@@ -2501,6 +2559,8 @@ export default class App {
     toggleMenu: m => { this.state.menu = this.state.menu === m ? '' : m; },
 
     /* Transport */
+
+    goOnWithoutSounds: () => this.skipSounds?.(),
 
     togglePlay: async () => {
       if (this.state.playing) return this.halt();
@@ -2556,10 +2616,52 @@ export default class App {
       this.download(new Blob([JSON.stringify(this.song)], { type: 'application/json' }), `${this.song.name || 'Song'}.sin.json`);
     },
 
-    openFile: async () => {
+    // The Open song window: the demo songs in songs/ and Load from file…
+    openSongs: async () => {
       this.state.menu = '';
       if (touring) return this.say(OFF);
+      this.state.songs = { list: null, error: '' };
+      this.refresh();
+      try {
+        let r = await fetch('songs/index.json', { cache: 'no-cache' });
+        if (!r.ok) throw new Error(r.status);
+        let list = await r.json();
+        if (this.state.songs) this.state.songs.list = list;
+      } catch (err) {
+        if (this.state.songs) Object.assign(this.state.songs, { list: [], error: "The demo songs couldn't be loaded. You can still load a song file." });
+      }
+      this.refresh();
+    },
+
+    closeSongs: () => { this.state.songs = null; this.refresh(); },
+
+    // name: a demo song's name or file, as songs/index.json lists it
+    openDemo: async name => {
+      if (touring) return this.say(OFF);
+      let list = this.state.songs?.list || await fetch('songs/index.json', { cache: 'no-cache' }).then(r => r.json());
+      let demo = list.find(x => x.name === name || x.file === name);
+      if (!demo) throw new Error(`There's no demo song called ${name}.`);
+      let shown = !!this.state.songs; // From the window, a failure is said there; from the harness, it's thrown
+      if (shown) { this.state.songs.loading = demo.file; this.refresh(); d.update(); }
+      try {
+        let r = await fetch(`songs/${encodeURIComponent(demo.file)}`, { cache: 'no-cache' });
+        if (!r.ok) throw new Error(`${demo.name} couldn't be downloaded (${r.status}).`);
+        this.openSong(await r.json());
+        this.state.songs = null;
+      } catch (err) {
+        if (!shown || !this.state.songs) throw err;
+        Object.assign(this.state.songs, { loading: '', error: `${demo.name} couldn't be opened.` });
+      }
+      this.refresh();
+    },
+
+    openFile: async () => {
+      this.state.menu = '';
+      this.state.songs = null;
+      this.refresh();
+      if (touring) return this.say(OFF);
       let file = await this.pick('.json');
+      if (!file) return;
       let song;
       try { song = JSON.parse(await file.text()); } catch (err) { /* handled below */ }
       try { this.openSong(song); } catch (err) { this.say(`${file.name} isn't a Sin song.`); }

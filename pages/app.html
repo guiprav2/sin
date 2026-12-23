@@ -307,6 +307,7 @@
               <div
                 wf-if="state.app.menu==='bridge'"
                 class="absolute right-0 top-10 z-50 w-72 p-4 rounded-md bg-white shadow-lg BridgeMenu"
+                hidden=""
               >
                 <p
                   role="status"
@@ -357,7 +358,10 @@
                 </button>
               </div>
             </div>
-            <div class="menu relative ml-2" wf-if="!state.app.tour">
+            <div
+              class="menu relative ml-2"
+              wf-if="!state.app.tour || state.app.tour.share"
+            >
               <button
                 wf-onclick="post('app.toggleMenu','share')"
                 class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold flex items-center gap-2 ShareMenu-button"
@@ -376,14 +380,16 @@
                 hidden=""
               >
                 <div wf-if="!state.app.session">
-                  <p class="text-base font-semibold">Play this song live with others</p>
+                  <p class="text-base font-semibold">
+                    Play this song live with others
+                  </p>
                   <p class="mt-1 text-(--mute)">
                     Share a link, and others open this song in their own
                     browser. Everyone hears it on their own computer, in time
-                    with each other: play, pause and the loop are shared, and
-                    so is every change. You see what the others have
-                    selected, each in their own color. Each person's undo
-                    only takes back their own changes.
+                    with each other: play, pause and the loop are shared, and so
+                    is every change. You see what the others have selected, each
+                    in their own color. Each person's undo only takes back their
+                    own changes.
                   </p>
                   <button
                     wf-onclick="post('app.startSession')"
@@ -394,7 +400,10 @@
                   </button>
                 </div>
                 <div wf-if="state.app.session?.role === 'master'">
-                  <p role="status" class="max-h-12 overflow-hidden line-clamp-2 text-base font-semibold ShareMenu-status">
+                  <p
+                    role="status"
+                    class="max-h-12 overflow-hidden line-clamp-2 text-base font-semibold ShareMenu-status"
+                  >
                     {{state.app.session?.count ? state.app.session.count + ' joined, ' + state.app.session.editors + ' can edit' : 'Live: waiting for others to join'}}
                   </p>
                   <ul class="mt-3 flex flex-col gap-1 ShareMenu-people">
@@ -402,9 +411,14 @@
                       wf-map="x of state.app.session?.people || []"
                       class="flex items-center gap-2"
                     >
-                      <span class="block size-2.5 shrink-0 rounded-full" wf-class="{{x.cls}}"></span
+                      <span
+                        class="block size-2.5 shrink-0 rounded-full"
+                        wf-class="{{x.cls}}"
+                      ></span
                       ><span class="max-w-48 truncate">{{x.label}}</span
-                      ><span class="text-(--mute) text-xs">{{x.rw ? 'can edit' : 'listening'}}</span>
+                      ><span class="text-(--mute) text-xs"
+                        >{{x.rw ? 'can edit' : 'listening'}}</span
+                      >
                       <button
                         wf-if="x.removable"
                         wf-onclick="post('app.removePerson', x.id)"
@@ -453,7 +467,10 @@
                   </button>
                 </div>
                 <div wf-if="state.app.session?.role === 'peer'">
-                  <p role="status" class="max-h-12 overflow-hidden line-clamp-2 text-base font-semibold ShareMenu-status">
+                  <p
+                    role="status"
+                    class="max-h-12 overflow-hidden line-clamp-2 text-base font-semibold ShareMenu-status"
+                  >
                     {{state.app.session?.status === 'joined' ? (state.app.session.rw ? 'In a live session: you can edit' : 'In a live session: listening') : 'Looking for the session’s host…'}}
                   </p>
                   <ul class="mt-3 flex flex-col gap-1 ShareMenu-people">
@@ -461,15 +478,20 @@
                       wf-map="x of state.app.session?.people || []"
                       class="flex items-center gap-2"
                     >
-                      <span class="block size-2.5 shrink-0 rounded-full" wf-class="{{x.cls}}"></span
+                      <span
+                        class="block size-2.5 shrink-0 rounded-full"
+                        wf-class="{{x.cls}}"
+                      ></span
                       ><span class="max-w-48 truncate">{{x.label}}</span
-                      ><span class="text-(--mute) text-xs">{{x.rw ? 'can edit' : 'listening'}}</span>
+                      ><span class="text-(--mute) text-xs"
+                        >{{x.rw ? 'can edit' : 'listening'}}</span
+                      >
                     </li>
                   </ul>
                   <p class="mt-1 text-(--mute)">
-                    This is the host’s song. Your changes go to the host,
-                    who shares them with everyone. Your own song comes back
-                    when you leave.
+                    This is the host’s song. Your changes go to the host, who
+                    shares them with everyone. Your own song comes back when you
+                    leave.
                   </p>
                   <button
                     wf-onclick="post('app.endSession')"
@@ -519,11 +541,11 @@
                 >
                   Save song file</button
                 ><button
-                  wf-onclick="post('app.openFile')"
+                  wf-onclick="post('app.openSongs')"
                   class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--open"
                   value=""
                 >
-                  Open song file</button
+                  Open song…</button
                 ><button
                   wf-onclick="post('app.newSong')"
                   class="w-full h-9 px-3 rounded text-left whitespace-nowrap hover:bg-(--key) cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SongMenu-item--new"
@@ -933,7 +955,9 @@
                     value=""
                   >
                     <i class="nf nf-fa-random" aria-hidden="true"></i
-                    ><span class="hidden min-[1600px]:inline">Counterpoint</span>
+                    ><span class="hidden min-[1600px]:inline"
+                      >Counterpoint</span
+                    >
                   </button>
                   <button
                     title="Show the notes as a written score"
@@ -954,8 +978,11 @@
                       class="accent-(--ivory)"
                       value="on"
                     />Scale only</label
-                  ><label class="flex items-center gap-1.5 NoteTools-snap" title="Snap"
-                    ><span class="text-(--dim) hidden min-[1440px]:inline">Snap</span
+                  ><label
+                    class="flex items-center gap-1.5 NoteTools-snap"
+                    title="Snap"
+                    ><span class="text-(--dim) hidden min-[1440px]:inline"
+                      >Snap</span
                     ><select
                       aria-label="Snap"
                       wf-value="state.app.snap"
@@ -1216,7 +1243,7 @@
                         aria-label="Words for this note"
                         title="Enter or click away applies; Tab goes on to the next note; several syllables (Bub-ble gum) fill the notes after it"
                         wf-value="state.app.lyric.text"
-                        wf-onattach="(_1.value = state.app.lyric.text, _1.focus(), _1.select(), requestAnimationFrame(() => _1.select()))"
+                        wf-onattach="(_1.value = state.app.lyric.text, _1.focus(), _1.select(), requestAnimationFrame(() =&gt; _1.select()))"
                         wf-onkeydown="post('app.lyricKey', event, n.id)"
                         wf-onblur="post('app.lyricBlur', n.id)"
                         wf-onpointerdown="event.stopPropagation()"
@@ -1301,8 +1328,12 @@
               aria-label="Singing"
               class="px-3 pt-1 pb-3 border-b border-[#a9ada6] flex flex-col gap-1.5 Singing"
             >
-              <h2 class="text-lg font-semibold leading-tight Singing-title">Singing</h2>
-              <div class="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 Singing-who">
+              <h2 class="text-lg font-semibold leading-tight Singing-title">
+                Singing
+              </h2>
+              <div
+                class="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 Singing-who"
+              >
                 <span class="text-(--mute)">Singer</span>
                 <select
                   aria-label="Singer"
@@ -1310,11 +1341,21 @@
                   wf-value="state.app.voiceForm.singer"
                   wf-onchange="post('app.setVoice', 'singer')"
                   class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-singerPick"
-                  value="chiaki"
+                  value="{{o.name}}"
                 >
-                  <option wf-map="o of state.app.v.singerOpts" wf-value="o.id" class="max-w-48 truncate">{{o.name}}</option>
+                  <option
+                    wf-map="o of state.app.v.singerOpts"
+                    wf-value="o.id"
+                    class="max-w-48 truncate"
+                    value="{{o.name}}"
+                    selected=""
+                  >
+                    {{o.name}}
+                  </option>
                 </select>
-                <span wf-if="state.app.v.modeOpts.length" class="text-(--mute)">Mode</span>
+                <span wf-if="state.app.v.modeOpts.length" class="text-(--mute)"
+                  >Mode</span
+                >
                 <select
                   wf-if="state.app.v.modeOpts.length"
                   aria-label="Singer's mode"
@@ -1322,9 +1363,17 @@
                   wf-value="state.app.voiceForm.mode"
                   wf-onchange="post('app.setVoice', 'mode')"
                   class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-mode"
-                  value=""
+                  value="{{o}}"
                 >
-                  <option wf-map="o of state.app.v.modeOpts" wf-value="o" class="max-w-48 truncate">{{o}}</option>
+                  <option
+                    wf-map="o of state.app.v.modeOpts"
+                    wf-value="o"
+                    class="max-w-48 truncate"
+                    value="{{o}}"
+                    selected=""
+                  >
+                    {{o}}
+                  </option>
                 </select>
                 <span class="text-(--mute)">Words in</span>
                 <select
@@ -1333,9 +1382,17 @@
                   wf-value="state.app.voiceForm.lang"
                   wf-onchange="post('app.setVoice', 'lang')"
                   class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-langPick"
-                  value="en"
+                  value="{{o.name}}"
                 >
-                  <option wf-map="o of state.app.v.langOpts" wf-value="o.id" class="max-w-48 truncate">{{o.name}}</option>
+                  <option
+                    wf-map="o of state.app.v.langOpts"
+                    wf-value="o.id"
+                    class="max-w-48 truncate"
+                    value="{{o.name}}"
+                    selected=""
+                  >
+                    {{o.name}}
+                  </option>
                 </select>
                 <span class="text-(--mute)">Voice</span>
                 <select
@@ -1346,8 +1403,15 @@
                   class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-rvcPick"
                   value=""
                 >
-                  <option value="">The singer's own</option>
-                  <option wf-map="o of state.app.v.rvcOpts" wf-value="o" class="max-w-48 truncate">{{o}}</option>
+                  <option value="" selected="">The singer's own</option>
+                  <option
+                    wf-map="o of state.app.v.rvcOpts"
+                    wf-value="o"
+                    class="max-w-48 truncate"
+                    value="{{o}}"
+                  >
+                    {{o}}
+                  </option>
                 </select>
                 <span class="text-(--mute)">Till sung</span>
                 <select
@@ -1358,8 +1422,15 @@
                   class="h-7 px-1 rounded bg-(--key) cursor-pointer min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-standPick"
                   value="synth"
                 >
-                  <option value="synth">A soft synth</option>
-                  <option wf-map="o of state.app.v.standOpts" wf-value="o.id" class="max-w-48 truncate">{{o.name}}</option>
+                  <option value="synth" selected="">A soft synth</option>
+                  <option
+                    wf-map="o of state.app.v.standOpts"
+                    wf-value="o.id"
+                    class="max-w-48 truncate"
+                    value="{{o.name}}"
+                  >
+                    {{o.name}}
+                  </option>
                   <option value="">Silence</option>
                 </select>
               </div>
@@ -1369,22 +1440,25 @@
                   wf-onclick="post('app.toggleSketch')"
                   class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-sketch"
                   wf-class="{{replaces bg-(--key): state.app.v.sketching ? 'bg-[#72bcd4]' : 'bg-(--key)'}}"
+                  value=""
                 >
                   {{state.app.v.sketchLabel}}
                 </button>
                 <button
                   wf-if="state.app.v.singLabel"
-                  title="Sing the phrases that changed since they were sung (they play on the stand-in until then). With notes or pattern copies selected (Ctrl-click adds a copy), only the phrases they&#39;re in, in the order you picked them"
+                  title="Sing the phrases that changed since they were sung (they play on the stand-in until then). With notes or pattern copies selected (Ctrl-click adds a copy), only the phrases they're in, in the order you picked them"
                   wf-onclick="post('app.singNow')"
                   class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-[#f5cf45] hover:bg-[#f8dc72] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-sing"
+                  value=""
                 >
                   {{state.app.v.singLabel}}
                 </button>
                 <button
                   wf-if="state.app.v.stopLabel"
-                  title="Stop singing: the selected phrases, or with none selected, everything being sung. They play on the stand-in until they&#39;re sung again"
+                  title="Stop singing: the selected phrases, or with none selected, everything being sung. They play on the stand-in until they're sung again"
                   wf-onclick="post('app.stopSinging')"
                   class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-stop"
+                  value=""
                 >
                   {{state.app.v.stopLabel}}
                 </button>
@@ -1393,43 +1467,118 @@
                   title="Type the words of the selected note (or double-click a note)"
                   wf-onclick="post('app.editSelectedLyric')"
                   class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Singing-editWords"
+                  value=""
                 >
                   Edit words
                 </button>
               </div>
-              <p class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Singing-singer">{{state.app.v.singer}}</p>
-              <p wf-if="state.app.v.voiceCredit" class="text-xs text-(--mute) max-h-12 overflow-hidden line-clamp-3 Singing-credit" wf-title="state.app.v.voiceCredit">{{state.app.v.voiceCredit}}</p>
-              <div wf-map="j of state.app.v.installs" class="text-xs text-[#72bcd4] max-w-full truncate Voices-installing">{{j.text}}</div>
+              <p
+                class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 Singing-singer"
+              >
+                {{state.app.v.singer}}
+              </p>
+              <p
+                wf-if="state.app.v.voiceCredit"
+                class="text-xs text-(--mute) max-h-12 overflow-hidden line-clamp-3 Singing-credit"
+                wf-title="state.app.v.voiceCredit"
+              >
+                {{state.app.v.voiceCredit}}
+              </p>
+              <div
+                wf-map="j of state.app.v.installs"
+                class="text-xs text-[#72bcd4] max-w-full truncate Voices-installing"
+              >
+                {{j.text}}
+              </div>
               <button
                 title="Singers and voices to install on this computer, with their terms"
                 wf-onclick="post('app.toggleVoices')"
                 class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) self-start Singing-voices"
+                value=""
               >
                 {{state.app.v.voicesLabel}}
               </button>
-              <div wf-if="state.app.voicesOpen" class="flex flex-col gap-2.5 pb-1 Voices">
-                <div wf-map="c of state.app.v.catalog" class="flex flex-col gap-0.5" wf-class="{{c.cls}}">
+              <div
+                wf-if="state.app.voicesOpen"
+                class="flex flex-col gap-2.5 pb-1 Voices"
+              >
+                <div
+                  wf-map="c of state.app.v.catalog"
+                  class="flex flex-col gap-0.5"
+                  wf-class="{{c.cls}}"
+                >
                   <div class="flex items-baseline gap-2">
-                    <span class="font-medium min-w-0 flex-1 truncate Voices-name">{{c.name}}</span>
-                    <span class="text-xs text-(--mute) shrink-0 max-w-24 truncate Voices-kind">{{c.kind}}</span>
+                    <span
+                      class="font-medium min-w-0 flex-1 truncate Voices-name"
+                      >{{c.name}}</span
+                    >
+                    <span
+                      class="text-xs text-(--mute) shrink-0 max-w-24 truncate Voices-kind"
+                      >{{c.kind}}</span
+                    >
                   </div>
-                  <span class="text-xs max-w-full truncate Voices-badge">{{c.badge}}</span>
-                  <span class="text-xs text-(--mute) max-h-16 overflow-hidden line-clamp-4 Voices-terms" wf-title="c.terms">{{c.terms}}</span>
+                  <span class="text-xs max-w-full truncate Voices-badge"
+                    >{{c.badge}}</span
+                  >
+                  <span
+                    class="text-xs text-(--mute) max-h-16 overflow-hidden line-clamp-4 Voices-terms"
+                    wf-title="c.terms"
+                    >{{c.terms}}</span
+                  >
                   <div class="flex gap-1 flex-wrap">
-                    <button wf-if="c.install" wf-onclick="post('app.installVoice', c.id)" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-install">{{c.install}}</button>
-                    <button wf-if="c.installed" wf-onclick="post('app.removeVoice', c.id)" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-remove">Remove</button>
-                    <a wf-if="c.page" wf-href="c.page" target="_blank" rel="noopener" class="h-7 px-2 rounded flex items-center hover:bg-(--key) underline Voices-page">Its page</a>
+                    <button
+                      wf-if="c.install"
+                      wf-onclick="post('app.installVoice', c.id)"
+                      class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-install"
+                      value=""
+                    >
+                      {{c.install}}
+                    </button>
+                    <button
+                      wf-if="c.installed"
+                      wf-onclick="post('app.removeVoice', c.id)"
+                      class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-remove"
+                      value=""
+                    >
+                      Remove
+                    </button>
+                    <a
+                      wf-if="c.page"
+                      wf-href="c.page"
+                      target="_blank"
+                      rel="noopener"
+                      class="h-7 px-2 rounded flex items-center hover:bg-(--key) underline Voices-page"
+                      >Its page</a
+                    >
                   </div>
                 </div>
-                <div wf-if="state.app.v.ownVoices.length" class="flex flex-col gap-0.5 Voices-own">
+                <div
+                  wf-if="state.app.v.ownVoices.length"
+                  class="flex flex-col gap-0.5 Voices-own"
+                >
                   <span class="text-(--mute)">Installed by hand</span>
-                  <div wf-map="o of state.app.v.ownVoices" class="flex items-center gap-2">
+                  <div
+                    wf-map="o of state.app.v.ownVoices"
+                    class="flex items-center gap-2"
+                  >
                     <span class="min-w-0 flex-1 truncate">{{o.name}}</span>
-                    <button wf-onclick="post('app.removeVoice', o.name)" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-remove">Remove</button>
+                    <button
+                      wf-onclick="post('app.removeVoice', o.name)"
+                      class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-remove"
+                      value=""
+                    >
+                      Remove
+                    </button>
                   </div>
                 </div>
-                <div wf-if="state.app.v.localBridge" class="flex flex-col gap-1 Voices-yours">
-                  <span class="text-(--mute)">Any other, at your own risk: a DiffSinger voicebank (.zip) or an RVC voice (.pth, .onnx)</span>
+                <div
+                  wf-if="state.app.v.localBridge"
+                  class="flex flex-col gap-1 Voices-yours"
+                >
+                  <span class="text-(--mute)"
+                    >Any other, at your own risk: a DiffSinger voicebank (.zip)
+                    or an RVC voice (.pth, .onnx)</span
+                  >
                   <div class="flex gap-1">
                     <input
                       aria-label="Link to a voice"
@@ -1439,20 +1588,48 @@
                       class="h-7 px-1.5 rounded bg-(--key) focus:bg-white min-w-0 flex-1 Voices-url"
                       value=""
                     />
-                    <button wf-onclick="post('app.installVoice', null, 'url')" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-fromLink">Install</button>
+                    <button
+                      wf-onclick="post('app.installVoice', null, 'url')"
+                      class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Voices-fromLink"
+                      value=""
+                    >
+                      Install
+                    </button>
                   </div>
-                  <button wf-onclick="post('app.installVoice', null, 'file')" class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) self-start Voices-fromFile">From a file…</button>
+                  <button
+                    wf-onclick="post('app.installVoice', null, 'file')"
+                    class="h-7 px-2 rounded whitespace-nowrap cursor-pointer bg-(--key) hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) self-start Voices-fromFile"
+                    value=""
+                  >
+                    From a file…
+                  </button>
                 </div>
               </div>
-              <p wf-if="state.app.v.sungSel" class="max-h-10 overflow-hidden line-clamp-2 Singing-selected">
+              <p
+                wf-if="state.app.v.sungSel"
+                class="max-h-10 overflow-hidden line-clamp-2 Singing-selected"
+              >
                 {{state.app.v.sungSel}}
               </p>
-              <p wf-if="!state.app.v.phrases.length" class="text-(--mute) Singing-empty">
-                No notes to sing yet. Draw some, then double-click a note to give it words.
+              <p
+                wf-if="!state.app.v.phrases.length"
+                class="text-(--mute) Singing-empty"
+              >
+                No notes to sing yet. Draw some, then double-click a note to
+                give it words.
               </p>
-              <div wf-map="ph of state.app.v.phrases" class="flex flex-col" wf-class="{{ph.cls}}">
-                <span class="font-medium max-h-10 overflow-hidden line-clamp-2 Singing-words">{{ph.words}}</span>
-                <span class="text-xs max-w-full truncate Singing-state">{{ph.where}} · {{ph.state}}</span>
+              <div
+                wf-map="ph of state.app.v.phrases"
+                class="flex flex-col"
+                wf-class="{{ph.cls}}"
+              >
+                <span
+                  class="font-medium max-h-10 overflow-hidden line-clamp-2 Singing-words"
+                  >{{ph.words}}</span
+                >
+                <span class="text-xs max-w-full truncate Singing-state"
+                  >{{ph.where}} · {{ph.state}}</span
+                >
               </div>
             </section>
             <section
@@ -1477,7 +1654,9 @@
                 >
                   {{state.app.v.sectionCount}}
                 </h2>
-                <p class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 SectionEdit-info">
+                <p
+                  class="text-(--mute) max-h-10 overflow-hidden line-clamp-2 SectionEdit-info"
+                >
                   {{state.app.v.sectionInfo}}
                 </p>
               </div>
@@ -1489,7 +1668,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-loop"
                   value=""
                 >
-                  <i class="nf nf-fa-repeat w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-repeat w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Loop it</span>
                 </button>
                 <button
@@ -1499,7 +1681,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-copy"
                   value=""
                 >
-                  <i class="nf nf-fa-copy w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-copy w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Copy it</span>
                 </button>
                 <button
@@ -1509,7 +1694,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-select"
                   value=""
                 >
-                  <i class="nf nf-fa-mouse_pointer w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-mouse_pointer w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Select its notes</span>
                 </button>
                 <button
@@ -1518,7 +1706,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-export"
                   value=""
                 >
-                  <i class="nf nf-fa-download w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-download w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Export as WAV</span>
                 </button>
                 <button
@@ -1527,7 +1718,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-removeLabel"
                   value=""
                 >
-                  <i class="nf nf-fa-tag w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-tag w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">{{state.app.v.sectionLabels}}</span>
                 </button>
                 <button
@@ -1536,7 +1730,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) SectionEdit-delete"
                   value=""
                 >
-                  <i class="nf nf-fa-trash w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-trash w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">{{state.app.v.sectionDelete}}</span>
                 </button>
               </div>
@@ -1548,7 +1745,9 @@
             >
               <div class="flex items-start gap-2">
                 <div class="flex-1 min-w-0">
-                  <h2 class="text-lg font-semibold leading-tight">Counterpoint</h2>
+                  <h2 class="text-lg font-semibold leading-tight">
+                    Counterpoint
+                  </h2>
                   <p
                     class="text-(--mute) max-h-15 overflow-hidden line-clamp-3 Counterpoint-melody"
                   >
@@ -1575,27 +1774,32 @@
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-cantus"
                     value="selection"
                   >
-                    <option value="selection" selected="">Selected notes</option>
+                    <option value="selection" selected="">
+                      Selected notes
+                    </option>
                     <option value="track">This track</option>
                     <option value="random">Make one up</option>
                   </select></label
                 >
-                <div wf-if="state.app.cp.cantus === 'random'" class="flex flex-col">
-                <label class="flex items-center gap-2"
-                  ><span class="w-20 shrink-0 text-(--mute)">Its length</span
-                  ><select
-                    aria-label="Its length"
-                    wf-value="state.app.cp.length"
-                    wf-onchange="post('app.cpChanged')"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-length"
-                    value="10"
-                  >
-                    <option value="8">8 notes</option>
-                    <option value="10" selected="">10 notes</option>
-                    <option value="12">12 notes</option>
-                    <option value="16">16 notes</option>
-                  </select></label
+                <div
+                  wf-if="state.app.cp.cantus === 'random'"
+                  class="flex flex-col"
                 >
+                  <label class="flex items-center gap-2"
+                    ><span class="w-20 shrink-0 text-(--mute)">Its length</span
+                    ><select
+                      aria-label="Its length"
+                      wf-value="state.app.cp.length"
+                      wf-onchange="post('app.cpChanged')"
+                      class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-length"
+                      value="10"
+                    >
+                      <option value="8">8 notes</option>
+                      <option value="10" selected="">10 notes</option>
+                      <option value="12">12 notes</option>
+                      <option value="16">16 notes</option>
+                    </select></label
+                  >
                 </div>
                 <label class="flex items-center gap-2"
                   ><span class="w-20 shrink-0 text-(--mute)">Species</span
@@ -1606,7 +1810,9 @@
                     class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-species"
                     value="1"
                   >
-                    <option value="1" selected="">1st: note against note</option>
+                    <option value="1" selected="">
+                      1st: note against note
+                    </option>
                     <option value="2">2nd: two against one</option>
                     <option value="3">3rd: four against one</option>
                     <option value="4">4th: suspensions</option>
@@ -1634,35 +1840,35 @@
                   </select></label
                 >
                 <div wf-if="!state.app.v.cpMany" class="flex flex-col">
-                <label class="flex items-center gap-2"
-                  ><span class="w-20 shrink-0 text-(--mute)">Yours is</span
-                  ><select
-                    aria-label="Yours is"
-                    wf-value="state.app.cp.place"
-                    wf-onchange="post('app.cpChanged')"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-place"
-                    value="low"
+                  <label class="flex items-center gap-2"
+                    ><span class="w-20 shrink-0 text-(--mute)">Yours is</span
+                    ><select
+                      aria-label="Yours is"
+                      wf-value="state.app.cp.place"
+                      wf-onchange="post('app.cpChanged')"
+                      class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-place"
+                      value="low"
+                    >
+                      <option value="low" selected="">the lower one</option>
+                      <option value="high">the higher one</option>
+                    </select></label
                   >
-                    <option value="low" selected="">the lower one</option>
-                    <option value="high">the higher one</option>
-                  </select></label
-                >
                 </div>
                 <div wf-if="state.app.v.cpMany" class="flex flex-col">
-                <label class="flex items-center gap-2"
-                  ><span class="w-20 shrink-0 text-(--mute)">Yours is</span
-                  ><select
-                    aria-label="Yours is"
-                    wf-value="state.app.cp.place"
-                    wf-onchange="post('app.cpChanged')"
-                    class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-place"
-                    value="low"
+                  <label class="flex items-center gap-2"
+                    ><span class="w-20 shrink-0 text-(--mute)">Yours is</span
+                    ><select
+                      aria-label="Yours is"
+                      wf-value="state.app.cp.place"
+                      wf-onchange="post('app.cpChanged')"
+                      class="h-8 px-1 rounded bg-(--key) cursor-pointer flex-1 min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-place"
+                      value="low"
+                    >
+                      <option value="low" selected="">the lowest</option>
+                      <option value="middle">in the middle</option>
+                      <option value="high">the highest</option>
+                    </select></label
                   >
-                    <option value="low" selected="">the lowest</option>
-                    <option value="middle">in the middle</option>
-                    <option value="high">the highest</option>
-                  </select></label
-                >
                 </div>
               </div>
               <div class="flex flex-col gap-1.5 pt-3 border-t border-[#a9ada6]">
@@ -1827,8 +2033,8 @@
                   class="w-full h-9 rounded px-3 flex items-center gap-2.5 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Counterpoint-again"
                   value=""
                 >
-                  <i class="nf nf-fa-refresh" aria-hidden="true"></i>Replace with
-                  another
+                  <i class="nf nf-fa-refresh" aria-hidden="true"></i>Replace
+                  with another
                 </button>
               </div>
             </section>
@@ -2079,7 +2285,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-cut"
                   value=""
                 >
-                  <i class="nf nf-fa-scissors w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-scissors w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Cut</span>
                 </button>
                 <button
@@ -2088,7 +2297,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-copy"
                   value=""
                 >
-                  <i class="nf nf-fa-copy w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-copy w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Copy</span>
                 </button>
                 <button
@@ -2097,7 +2309,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-duplicate"
                   value=""
                 >
-                  <i class="nf nf-fa-clone w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-clone w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Duplicate</span>
                 </button>
                 <button
@@ -2106,7 +2321,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-loop"
                   value=""
                 >
-                  <i class="nf nf-fa-repeat w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-repeat w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Loop</span>
                 </button>
                 <button
@@ -2115,7 +2333,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-reverse"
                   value=""
                 >
-                  <i class="nf nf-fa-exchange w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-exchange w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Reverse</span>
                 </button>
                 <button
@@ -2124,7 +2345,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-pattern"
                   value=""
                 >
-                  <i class="nf nf-fa-link w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-link w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Pattern</span>
                 </button>
                 <button
@@ -2134,7 +2358,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-arpeggiate"
                   value=""
                 >
-                  <i class="nf nf-fa-signal w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-signal w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Arpeggiate</span>
                 </button>
                 <button
@@ -2144,7 +2371,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-counterpoint"
                   value=""
                 >
-                  <i class="nf nf-fa-random w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-random w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Write counterpoint</span>
                 </button>
                 <button
@@ -2153,7 +2383,10 @@
                   class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) NoteActions-delete"
                   value=""
                 >
-                  <i class="nf nf-fa-trash w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-trash w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Delete notes</span>
                 </button>
               </div>
@@ -2286,76 +2519,97 @@
                   />Listen to it for chords</label
                 >
                 <div class="grid grid-cols-2 gap-2 TrackActions">
-                <button
-                  title="Silence this track"
-                  wf-onclick="post('app.toggleMute',state.app.trackId)"
-                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-mute"
-                  wf-class="{{state.app.v.track?.mute ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
-                  value=""
-                >
-                  <i class="nf nf-fa-volume_off w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">Mute</span>
-                </button>
-                <button
-                  title="Hear only this track"
-                  wf-onclick="post('app.toggleSolo',state.app.trackId)"
-                  class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-solo"
-                  wf-class="{{state.app.v.track?.solo ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
-                  value=""
-                >
-                  <i class="nf nf-fa-headphones w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">Solo</span>
-                </button>
-                <button
-                  title="Shape this track's tone with an equalizer"
-                  wf-onclick="post('app.openEq',state.app.trackId)"
-                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-eq"
-                  wf-class="{{state.app.v.eq ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
-                  value=""
-                >
-                  <i class="nf nf-fa-sliders w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">EQ</span>
-                </button>
-                <button
-                  wf-if="state.app.v.track?.notes?.length"
-                  title="Ctrl+A"
-                  wf-onclick="post('app.selectAll')"
-                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-selectAll"
-                  value=""
-                >
-                  <i class="nf nf-fa-mouse_pointer w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">Select all its notes</span>
-                </button>
-                <button
-                  wf-if="state.app.v.canPaste"
-                  title="Ctrl+V"
-                  wf-onclick="post('app.paste')"
-                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-paste"
-                  value=""
-                >
-                  <i class="nf nf-fa-paste w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">Paste at playhead</span>
-                </button>
-                <button
-                  wf-if="state.app.v.plays"
-                  title="Pick another instrument"
-                  wf-onclick="event.stopPropagation(), post('app.toggleSounds')"
-                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-sound"
-                  value=""
-                >
-                  <i class="nf nf-fa-music w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">Change sound</span>
-                </button>
-                <button
-                  wf-if="state.app.v.track?.clips"
-                  title="Puts it at the playhead"
-                  wf-onclick="post('app.importMedia',state.app.trackId)"
-                  class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-file"
-                  value=""
-                >
-                  <i class="nf nf-fa-folder_open w-4 shrink-0 text-center" aria-hidden="true"></i
-                  ><span class="truncate">Add a file</span>
-                </button>
+                  <button
+                    title="Silence this track"
+                    wf-onclick="post('app.toggleMute',state.app.trackId)"
+                    class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-mute"
+                    wf-class="{{state.app.v.track?.mute ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-volume_off w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">Mute</span>
+                  </button>
+                  <button
+                    title="Hear only this track"
+                    wf-onclick="post('app.toggleSolo',state.app.trackId)"
+                    class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-solo"
+                    wf-class="{{state.app.v.track?.solo ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-headphones w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">Solo</span>
+                  </button>
+                  <button
+                    title="Shape this track's tone with an equalizer"
+                    wf-onclick="post('app.openEq',state.app.trackId)"
+                    class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap shadow-[0_2px_0_#9b9f98] active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-eq"
+                    wf-class="{{state.app.v.eq ? 'bg-(--ink) text-white' : 'bg-(--key) hover:bg-white'}}"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-sliders w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">EQ</span>
+                  </button>
+                  <button
+                    wf-if="state.app.v.track?.notes?.length"
+                    title="Ctrl+A"
+                    wf-onclick="post('app.selectAll')"
+                    class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-selectAll"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-mouse_pointer w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">Select all its notes</span>
+                  </button>
+                  <button
+                    wf-if="state.app.v.canPaste"
+                    title="Ctrl+V"
+                    wf-onclick="post('app.paste')"
+                    class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-paste"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-paste w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">Paste at playhead</span>
+                  </button>
+                  <button
+                    wf-if="state.app.v.plays"
+                    title="Pick another instrument"
+                    wf-onclick="event.stopPropagation(), post('app.toggleSounds')"
+                    class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-sound"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-music w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">Change sound</span>
+                  </button>
+                  <button
+                    wf-if="state.app.v.track?.clips"
+                    title="Puts it at the playhead"
+                    wf-onclick="post('app.importMedia',state.app.trackId)"
+                    class="col-span-2 h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) TrackActions-file"
+                    value=""
+                  >
+                    <i
+                      class="nf nf-fa-folder_open w-4 shrink-0 text-center"
+                      aria-hidden="true"
+                    ></i
+                    ><span class="truncate">Add a file</span>
+                  </button>
                 </div>
                 <button
                   wf-onclick="post('app.removeTrack')"
@@ -2405,7 +2659,10 @@
                   class="h-8 rounded px-2 flex items-center gap-2 font-medium cursor-pointer whitespace-nowrap bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) Pattern-unfollow"
                   value=""
                 >
-                  <i class="nf nf-fa-chain_broken w-4 shrink-0 text-center" aria-hidden="true"></i
+                  <i
+                    class="nf nf-fa-chain_broken w-4 shrink-0 text-center"
+                    aria-hidden="true"
+                  ></i
                   ><span class="truncate">Stop following</span>
                 </button>
               </div>
@@ -3089,7 +3346,9 @@
         hidden=""
       >
         <div class="flex items-center gap-2">
-          <h2 class="flex-1 min-w-0 max-w-96 truncate text-lg font-semibold EqEditor-title">
+          <h2
+            class="flex-1 min-w-0 max-w-96 truncate text-lg font-semibold EqEditor-title"
+          >
             {{state.app.v.eq.title}}
           </h2>
           <button
@@ -3126,14 +3385,21 @@
               wf-value="state.app.v.eq.choice"
               wf-onchange="post('app.eqPickName', event.target.value)"
               class="h-8 max-w-60 px-2 rounded bg-(--scr2) border border-(--line) text-(--ivory) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-preset"
+              value="No EQ"
             >
-              <option>No EQ</option>
-              <option>This track's own settings</option>
+              <option value="No EQ" selected="">No EQ</option>
+              <option value="This track's own settings">
+                This track's own settings
+              </option>
               <optgroup label="Built in">
-                <option wf-map="p of state.app.v.eqFactory">{{p.name}}</option>
+                <option wf-map="p of state.app.v.eqFactory" value="{{p.name}}">
+                  {{p.name}}
+                </option>
               </optgroup>
               <optgroup label="Saved in this song">
-                <option wf-map="p of state.app.v.eqMine">{{p.name}}</option>
+                <option wf-map="p of state.app.v.eqMine" value="{{p.name}}">
+                  {{p.name}}
+                </option>
               </optgroup>
             </select></label
           ><button
@@ -3162,7 +3428,9 @@
             Flat
           </button>
         </div>
-        <p class="mt-2 max-h-10 overflow-hidden line-clamp-2 text-sm text-(--dim) EqEditor-about">
+        <p
+          class="mt-2 max-h-10 overflow-hidden line-clamp-2 text-sm text-(--dim) EqEditor-about"
+        >
           {{state.app.v.eq.about}}
         </p>
         <div
@@ -3178,8 +3446,12 @@
             class="min-w-0 flex flex-col items-center gap-1"
             wf-class="{{b.cls}}"
           >
-            <span class="max-w-full flex items-center gap-1 text-xs font-semibold truncate"
-              ><span class="block size-2 min-h-0 shrink-0 rounded-full" wf-class="{{b.dot}}"></span
+            <span
+              class="max-w-full flex items-center gap-1 text-xs font-semibold truncate"
+              ><span
+                class="block size-2 min-h-0 shrink-0 rounded-full"
+                wf-class="{{b.dot}}"
+              ></span
               >{{b.label}}</span
             >
             <div
@@ -3195,7 +3467,9 @@
             >
               <div class="size-11" wf-innerhtml="k.svg"></div>
               <span class="font-medium max-w-14 truncate">{{k.label}}</span
-              ><span class="text-(--dim) tabular-nums max-w-14 truncate">{{k.value}}</span>
+              ><span class="text-(--dim) tabular-nums max-w-14 truncate"
+                >{{k.value}}</span
+              >
             </div>
           </div>
         </div>
@@ -3207,6 +3481,7 @@
             wf-value="state.app.eqName"
             wf-onkeydown="event.key === 'Enter' &amp;&amp; post('app.eqSave')"
             class="flex-1 min-w-40 h-8 px-2 rounded bg-(--scr2) border border-(--line) text-(--ivory) focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-name"
+            value=""
           /><button
             title="Save these settings as a preset of this song's, to use on other tracks"
             wf-onclick="post('app.eqSave')"
@@ -3216,7 +3491,10 @@
             Save as preset
           </button>
         </div>
-        <div wf-if="state.app.v.eq.mine" class="mt-2 flex flex-wrap items-center gap-2">
+        <div
+          wf-if="state.app.v.eq.mine"
+          class="mt-2 flex flex-wrap items-center gap-2"
+        >
           <input
             type="text"
             maxlength="40"
@@ -3224,6 +3502,7 @@
             wf-value="state.app.eqRename"
             wf-onkeydown="event.key === 'Enter' &amp;&amp; post('app.eqRenamePreset')"
             class="flex-1 min-w-40 h-8 px-2 rounded bg-(--scr2) border border-(--line) text-(--ivory) focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-rename"
+            value=""
           /><button
             wf-onclick="post('app.eqRenamePreset')"
             class="h-8 px-3 rounded bg-(--line) hover:bg-(--dim) hover:text-(--ink) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) EqEditor-renameButton"
@@ -3267,6 +3546,7 @@
             placeholder="Your name"
             wf-value="state.app.nameDraft"
             class="w-full h-10 px-3 rounded bg-(--scr2) border border-(--line) text-(--ivory) focus-visible:outline-2 focus-visible:outline-(--red) NameAsk-input"
+            value=""
           />
           <button
             type="submit"
@@ -3277,6 +3557,129 @@
             Join
           </button>
         </form>
+      </div>
+      <div
+        wf-if="state.app.sounds"
+        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 SoundsLoading"
+        hidden=""
+      >
+        <div
+          role="dialog"
+          aria-label="Getting the sounds ready"
+          class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
+        >
+          <h2
+            class="text-lg font-semibold mb-3 max-w-full truncate SoundsLoading-title"
+          >
+            {{state.app.sounds?.title}}
+          </h2>
+          <div
+            class="h-2 rounded-full bg-(--line) overflow-hidden"
+            role="progressbar"
+            aria-label="Sounds loaded"
+          >
+            <div
+              class="h-full bg-(--yel) transition-[width] SoundsLoading-bar"
+              wf-class="{{state.app.sounds?.bar}}"
+            ></div>
+          </div>
+          <p
+            class="mt-2 min-h-5 text-sm text-(--dim) max-h-10 overflow-hidden line-clamp-2 SoundsLoading-detail"
+          >
+            {{state.app.sounds?.detail}}
+          </p>
+          <p class="mt-3 text-sm text-(--dim)">
+            The song's instruments come in once, the first time they're needed.
+            A sound that can't be loaded gets a built-in one in its place.
+          </p>
+          <div class="flex items-center justify-end gap-3 mt-4">
+            <span
+              wf-if="state.app.sounds?.late"
+              class="flex-1 text-sm text-(--yel) SoundsLoading-late"
+              >This is taking a while.</span
+            >
+            <button
+              wf-onclick="post('app.goOnWithoutSounds')"
+              class="h-9 px-3 rounded whitespace-nowrap cursor-pointer bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink) focus-visible:outline-2 focus-visible:outline-(--red) SoundsLoading-skip"
+              value=""
+            >
+              Go on without them
+            </button>
+          </div>
+        </div>
+      </div>
+      <div
+        wf-if="state.app.v.songs"
+        wf-onclick="event.target === event.currentTarget &amp;&amp; post('app.closeSongs')"
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 SongPicker"
+        hidden=""
+      >
+        <div
+          role="dialog"
+          aria-label="Open a song"
+          class="w-[min(560px,calc(100vw-32px))] max-h-[calc(100vh-32px)] flex flex-col p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
+        >
+          <h2 class="text-lg font-semibold mb-1">Open a song</h2>
+          <p class="text-sm text-(--dim) mb-4">
+            Pick one of the demo songs, or load a song file of your own. Undo
+            brings back the song you have open now.
+          </p>
+          <p
+            wf-if="state.app.v.songs?.loading"
+            class="h-10 text-sm text-(--dim) animate-pulse SongPicker-loading"
+          >
+            Finding the demo songs…
+          </p>
+          <p
+            wf-if="state.app.v.songs?.error"
+            class="mb-3 text-sm text-(--red) max-h-10 overflow-hidden line-clamp-2 SongPicker-error"
+          >
+            {{state.app.v.songs?.error}}
+          </p>
+          <div
+            class="min-h-0 overflow-y-auto flex flex-col gap-1 -mx-1 px-1 SongPicker-list"
+          >
+            <button
+              wf-map="x of state.app.v.songs?.list || []"
+              wf-onclick="post('app.openDemo', x.file)"
+              wf-class="{{x.cls}}"
+              class="shrink-0 w-full px-3 py-2 rounded text-left flex flex-col gap-0.5 hover:bg-(--line) cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red)"
+              value=""
+            >
+              <span class="flex items-baseline gap-2 min-w-0">
+                <span class="min-w-0 max-w-96 truncate font-medium"
+                  >{{x.name}}</span
+                >
+                <span
+                  class="shrink-0 max-w-48 truncate text-xs text-(--dim) tabular-nums"
+                  >{{x.busy ? 'Opening…' : x.meta}}</span
+                >
+              </span>
+              <span
+                class="text-sm text-(--dim) max-h-10 overflow-hidden line-clamp-2"
+                >{{x.about}}</span
+              >
+            </button>
+          </div>
+          <div class="flex items-center gap-2 mt-4">
+            <button
+              wf-onclick="post('app.openFile')"
+              class="h-9 px-3 rounded whitespace-nowrap cursor-pointer bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink) focus-visible:outline-2 focus-visible:outline-(--red) SongPicker-file"
+              value=""
+            >
+              <i class="nf nf-fa-folder_open w-5" aria-hidden="true"></i> Load
+              from file…
+            </button>
+            <span class="flex-1"></span>
+            <button
+              wf-onclick="post('app.closeSongs')"
+              class="h-9 px-3 rounded text-(--dim) hover:text-white cursor-pointer SongPicker-cancel"
+              value=""
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       </div>
       <div
         wf-if="state.app.exportAsk"
@@ -3300,8 +3703,8 @@
               value=""
             >
               <i class="nf nf-fa-music w-5" aria-hidden="true"></i> The whole
-              song</button
-            >
+              song
+            </button>
             <div
               class="mt-2 max-h-48 overflow-y-auto rounded border border-(--line) p-1 flex flex-col ExportChoice-list"
             >
@@ -3353,10 +3756,13 @@
           class="w-[min(440px,calc(100vw-32px))] p-5 rounded-md bg-(--scr) text-(--ivory) shadow-2xl border border-(--line)"
         >
           <div class="flex items-baseline gap-3 mb-3">
-            <h2 class="flex-1 min-w-0 text-lg font-semibold truncate InstallProgress-title">
+            <h2
+              class="flex-1 min-w-0 text-lg font-semibold truncate InstallProgress-title"
+            >
               {{state.app.v.installing?.title}}
             </h2>
-            <span class="shrink-0 max-w-16 truncate tabular-nums text-(--dim) InstallProgress-pct"
+            <span
+              class="shrink-0 max-w-16 truncate tabular-nums text-(--dim) InstallProgress-pct"
               >{{state.app.v.installing?.pct}}</span
             >
           </div>
@@ -3380,6 +3786,7 @@
             <button
               wf-onclick="post('app.closeInstall')"
               class="h-9 px-3 rounded whitespace-nowrap cursor-pointer bg-(--line) text-(--ivory) hover:bg-(--dim) hover:text-(--ink) focus-visible:outline-2 focus-visible:outline-(--red) InstallProgress-close"
+              value=""
             >
               {{state.app.v.installing?.button}}
             </button>

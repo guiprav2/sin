@@ -41,7 +41,7 @@ It serves Sin, starts the [harness bridge](#the-harness-bridge-jamming-with-an-a
 
 **On your own.** Run `npm start`. It does the same, and Ctrl+C stops it.
 
-Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs), including *Lantern in the Fog* from the tour below, and *Bubblegum Thoughts in My Head*, a lo-fi song with a sung voice (see [Singing](#singing): it needs the bridge; Guide Vocal: Hoshino Hanami (DiffSinger), 声質変換：つくよみちゃん公式RVCモデル); open them with **Song → Open song file**.
+Sin opens with a demo song, *Night Errand*. There are more in [`songs/`](songs), including *Lantern in the Fog* from the tour below, and *Bubblegum Thoughts in My Head*, a lo-fi song with a sung voice (see [Singing](#singing): it needs the bridge; Guide Vocal: Hoshino Hanami (DiffSinger), 声質変換：つくよみちゃん公式RVCモデル). **Song → Open song…** lists them all, with their tempo and key, and opens one with a click; **Load from file…** there opens a song file of your own (Undo brings back the song you had). Add a song of your own to the list by putting its file in `songs/` and a line for it in `songs/index.json`.
 
 ### Starting everything up (for agents)
 
@@ -59,7 +59,7 @@ Ports can be changed with `SIN_PORT` and `SIN_BRIDGE_PORT`, and `SIN_OPEN=0` ski
 
 **You can also play every part inside a real Sin:** open `http://localhost:8780/`, Sin's landing page, or go straight to one with `http://localhost:8780/app.html?tour=1` (0 to 6). Click anything during a tour and it waits while you try things, then puts them back when it goes on. With `?tour` in the address there's no Song menu: Sin saves nothing, can't open or export songs, and leaves the song you're working on alone.
 
-Start with the 90-second glance. Then Parts 1 to 4 build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. Part 5 starts another song to show the score and the chords, and Part 6 grows a whole song from a single bar. After each video comes a reference for the features it shows. *Lantern in the Fog* is in [`songs/`](songs), so you can open it and pick it apart.
+Start with the 90-second glance. Then Parts 1 to 4 build one song, *Lantern in the Fog*, from a blank page while it loops: everything happens live, and you hear each change as it's made. Part 5 starts another song to show the score and the chords, Part 6 grows a whole song from a single bar, and Part 7 gives two tiny songs words and voices. After each video comes a reference for the features it shows. *Lantern in the Fog* is in [`songs/`](songs), so you can open it and pick it apart.
 
 ### Part 0: Sin at a glance
 
@@ -192,6 +192,7 @@ Either way, the tiny gap you'd otherwise hear at every note, where one sample st
 |---|---|
 | **Autosave** | Close the tab, come back, carry on. |
 | **Song files** | Small JSON files, easy to back up, version and send. |
+| **Open song…** | The demo songs, with a line about each, one click away, and **Load from file…** for your own. |
 | **WAV, MP3 and OGG export** | WAV for full quality, to take into another program. MP3 (192 kbit/s) or OGG Vorbis to share, or to drop straight into a game or website. |
 | **Sections** | Label stretches of the song ("Chorus", "Level up") in the row under the arrangement's bar numbers: **Add section** labels the loop, or the playhead's bar. Click a label to jump there, rename it, loop it or copy it. The side panel shows all that and more for a picked label: export it, take the label off and keep the music, or delete the section with everything that starts in it, on every track (the space stays empty). With no notes selected, the **Delete** key does that too. Double-click it to select all of the current track's notes in it. Ctrl- or Shift-click labels to pick several. Labels also show above the note editor. |
 | **Side panel** | Everything you can do with what's selected, in words: a section, notes, a clip, a pattern copy, or the track. |
@@ -265,6 +266,25 @@ Sin hears the chords from everything *except* the fitted copies, plus any you se
 - **Let the chord row lead.** Fit every part, then click or drag along the chord row and pick the chords there. The whole band moves.
 
 You can edit a fitted copy too: the original changes to whatever makes the note you asked for, or the closest there is.
+
+### Part 7: Songs that sing
+
+[![Part 7: Songs that sing (6 min)](docs/tour/sin-tour-7-songs-that-sing.jpg)](https://sin-music.netlify.app/docs/tour/sin-tour-7-songs-that-sing.mp4)
+
+Two tiny songs, four bars each. In *Morning Light*, a melody is sketched on a stand-in, gets its words, and CHiAKi sings it in English; one word changes, and only its phrase is sung again. In *空に歌を* ("a song to the sky"), Hoshino Hanami sings in Japanese, and then two of Tsukuyomi-chan's RVC voices, 1 and soft, sing her take again in their own voices. Vocal: CHiAKi (DiffSinger); Guide Vocal: Hoshino Hanami (DiffSinger), 声質変換：つくよみちゃん公式RVCモデル.
+
+Singing runs on your own computer, through the bridge, so this part is a video on the landing page rather than a Sin you can take over. To watch it play itself in your own Sin, install CHiAKi, Hoshino Hanami and Tsukuyomi-chan (**Voices…**), then run `node docs/tour/singing.mjs` with the page open. Phrases not sung before are sung as it goes, so the first time takes a few minutes longer than the video, which cuts out the waits. The same keys work as in Part 5. Everything about singing is in [Singing](#singing).
+
+#### Singing at a glance
+
+| Feature | What it does for you |
+|---|---|
+| **Voice track and sketch** | Write a sung part like any other: until you're happy with it, a stand-in instrument plays its notes and nothing is sung, so trying ideas costs nothing. |
+| **Words on the notes** | One syllable a note. Double-click a note to type, and Tab moves on. The side panel lists each phrase with its words and whether it's sung yet. |
+| **Sing what changed** | Change a note or a word and only that phrase goes back to the stand-in. **Sing** sings just the changed phrases (or the ones you've selected, in your order), and **Stop** cancels. |
+| **Native languages** | English, Japanese in kana (one mora a note) or Brazilian Portuguese, whichever the singer's voicebank sings. |
+| **RVC voices** | Sing the singer's take again in another voice, like Tsukuyomi-chan's five styles. Until it's done you hear the singer's own take, and going back to a voice you've heard is instant. |
+| **Credits** | The panel shows how each voice's makers want to be credited, for the singer and the RVC voice together. |
 
 ## The harness bridge: jamming with an agent
 
@@ -490,6 +510,8 @@ Every track has an **EQ** button next to M and S, and one in the side panel. It 
 
 ## Singing
 
+[Part 7 of the tour](#part-7-songs-that-sing) shows it all in six minutes.
+
 A **voice track** sings its notes. Each note carries a syllable of the lyrics, and Sin sings the track phrase by phrase: notes that run on, up to a rest of a beat or more, or a comma, full stop, ! or ?. The voice is a DiffSinger voicebank, **CHiAKi** unless you pick another (see "Voices" below), optionally sung again through an RVC voice. Each vowel starts on its note and lasts as long as the note does, and the consonants before it come just ahead of the beat, as a singer's do.
 
 - **Writing a sung part:** add a **Voice** track (Add track → Voice). It starts out **sketching**: its notes play on an instrument (the panel's **Till sung**) and nothing is sung, so you can draw and move notes freely. **Double-click a note** to type its syllable where it shows: Enter or clicking away puts it on, Esc leaves it, and Tab goes on to the next note (Shift+Tab, the one before). Typing several (`Bub-ble gum`, `_` for words on one note, like `in_my`) fills the notes after it, one each. When it's ready, press the track's pencil (or **Sing it** in the panel), and the phrases are sung. Toggle back to sketch whenever you want to rework it: nothing is lost, and phrases already sung come back from the cache.
@@ -528,6 +550,8 @@ Press **Share → Start a live session**, and send the links it gives you:
 
 - **Copy edit link**: whoever opens it can change the song with you.
 - **Copy listen link**: whoever opens it hears and watches the song as it changes, but can't edit it.
+
+It works from the tour too: click anywhere in a part to take over, and **Share** shows up, so friends can join you in the tour's song. Their links open Sin itself, not the tour. When the tour goes on, the session ends and the tour puts its song back.
 
 Guests give their name before they join. Everyone sees what the others have selected, notes and sections, outlined in each person's color with their name next to it (and "You" next to your own), and a colored dot on the track each of them has picked.
 
@@ -598,7 +622,7 @@ The **Keyboard** display at the top shows the note G plays. If the key leaves ou
 | `pages/index.html`, `components/TourPlayer.html` | The landing page, and the frame each tour plays in |
 | `controllers/App.js` | Editing, playback, recording and everything on screen |
 | `controllers/Landing.js` | The landing page: one tour plays at a time |
-| `lib/tour/` | The tour's seven parts, and the player for `app.html?tour=…`. `docs/tour/` plays parts 0, 5 and 6 over the bridge instead |
+| `lib/tour/` | The tour's eight parts, and the player for `app.html?tour=…` (parts 0 to 6). `docs/tour/` plays parts 0, 5, 6 and 7 over the bridge instead; Part 7 sings, so it plays only there |
 | `lib/encode.js` | WAV, MP3 and OGG export (MP3 and OGG through `lib/vendor/wasm-media-encoders`, WebAssembly builds of LAME and libvorbis) |
 | `lib/zip.js` | The ZIP writer for exporting sections |
 | `lib/patterns.js` | Linked patterns and variations |

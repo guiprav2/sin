@@ -56,7 +56,9 @@ async function wait(secs, { music = false, step = false } = {}) {
   skip = false;
 }
 
-let t = { sin, batch, wait: (secs, o = {}) => wait(secs, { ...o, step: o.step && flag('step') }), get fast() { return fast; } };
+// video: it's being recorded (SIN_TOUR_VIDEO=1), and mark(what) prints a line the recording is cut by, like waits to leave out.
+let video = process.env.SIN_TOUR_VIDEO === '1';
+let t = { sin, batch, wait: (secs, o = {}) => wait(secs, { ...o, step: o.step && flag('step') }), get fast() { return fast; }, video, mark: what => { if (video && !fast) console.log(`~ ${what}`); } };
 t.tip = tipper(t, title => console.log(`  ${title}`));
 
 /* Run it, and leave things as they were */

@@ -1,0 +1,8 @@
+[
+  { "file": "Night Errand.sin.json", "name": "Night Errand", "about": "The song Sin opens with: synths and drums, with a recording and a video lined up with the music.", "tempo": 122, "key": "B dorian" },
+  { "file": "Lantern in the Fog.sin.json", "name": "Lantern in the Fog", "about": "The slow, misty song built from a blank page in Parts 1 to 4 of the tour.", "tempo": 66, "key": "D harmonic minor" },
+  { "file": "Bubblegum Thoughts in My Head.sin.json", "name": "Bubblegum Thoughts in My Head", "about": "A lo-fi song with a sung voice, in labeled sections from intro to outro. Singing needs the bridge.", "tempo": 78, "key": "D major", "sings": true },
+  { "file": "Firefly Grove.sin.json", "name": "Firefly Grove", "about": "Harp, ocarina, celesta and choir over strings and light percussion.", "tempo": 112, "key": "D dorian" },
+  { "file": "Flamenco, from the clap up.sin.json", "name": "Flamenco, from the clap up", "about": "A lesson in sections: compás and the Phrygian sound first, then soleá, bulerías, alegrías and more.", "tempo": 112, "key": "E phrygian" },
+  { "file": "Loop-de-Loop Run.sin.json", "name": "Loop-de-Loop Run", "about": "A fast, bright chase with brass, a lead and a harmony line.", "tempo": 160, "key": "A major" }
+]

@@ -30,7 +30,7 @@
     <div>
       <div id="TourPlayer" class="TourPlayer">
         <video
-          wf-if="state.landing.small"
+          wf-if="state.landing.small || this.p.videoOnly"
           wf-onattach="(_1.id = this.videoId, _1.poster = wfProjectUrl(this.p.poster))"
           wf-src="this.p.video"
           wf-title="'Part ' + this.props.part + ': ' + this.p.title"
@@ -40,7 +40,7 @@
           preload="none"
           class="block w-full aspect-[5/3] rounded-lg bg-[#171a19] shadow-[0_2px_0_#9b9f98,0_18px_40px_-18px_rgb(0_0_0/0.55)] focus-visible:outline-4 focus-visible:outline-[#f5cf45] TourPlayer-video"
         ></video>
-        <div wf-if="!state.landing.small">
+        <div wf-if="!state.landing.small &amp;&amp; !this.p.videoOnly">
           <div
             wf-onattach="(_1.id = this.screenId, post('landing.fit', _1))"
             class="relative aspect-[16/10] overflow-hidden rounded-lg bg-[#171a19] shadow-[0_2px_0_#9b9f98,0_18px_40px_-18px_rgb(0_0_0/0.55)] TourPlayer-screen"

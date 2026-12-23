@@ -3,14 +3,14 @@
 // tour's videos instead, up to a width that keeps a phone on them when it's turned sideways.
 import { TITLES } from '../lib/tour/index.js';
 
-let SLUGS = ['sin-at-a-glance', 'meet-sin', 'chords-and-the-synth', 'a-melody-and-its-variations', 'the-agent-joins-in', 'the-score-and-the-next-chord', 'one-bar-becomes-a-whole-song'];
+let SLUGS = ['sin-at-a-glance', 'meet-sin', 'chords-and-the-synth', 'a-melody-and-its-variations', 'the-agent-joins-in', 'the-score-and-the-next-chord', 'one-bar-becomes-a-whole-song', 'songs-that-sing'];
 let small = matchMedia('(max-width: 1023px)');
-let MINUTES = ['90 seconds', '5 minutes', '5 minutes', '5 minutes', '8 minutes', '7 minutes', '6 minutes'];
+let MINUTES = ['90 seconds', '5 minutes', '5 minutes', '5 minutes', '8 minutes', '7 minutes', '6 minutes', '6 minutes'];
 
 export default class Landing {
   state = {
     // One per part. src is empty until it's first played: seven Sins at once would be a lot to load.
-    players: TITLES.map((title, part) => ({ part, title, length: MINUTES[part], poster: `docs/tour/sin-tour-${part}-${SLUGS[part]}.jpg`, video: `docs/tour/sin-tour-${part}-${SLUGS[part]}.mp4`, src: '', status: '' })),
+    players: TITLES.map((title, part) => ({ part, title, length: MINUTES[part], poster: `docs/tour/sin-tour-${part}-${SLUGS[part]}.jpg`, video: `docs/tour/sin-tour-${part}-${SLUGS[part]}.mp4`, src: '', status: '', videoOnly: part === 7 })), // videoOnly: it sings, so it can't play inside a page
     active: null, // The part that may play
     small: small.matches, // Videos instead of tours
   };
@@ -69,7 +69,7 @@ export default class Landing {
       let p = this.state.players[part];
       this.give(part);
       document.getElementById(`part-${part}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-      if (this.state.small) this.video(part)?.play().catch(() => {}); // Refused: its own play button is right there
+      if (this.state.small || p.videoOnly) this.video(part)?.play().catch(() => {}); // Refused: its own play button is right there
       else if (p.src) this.send(part, 'start');
       else p.src = `app.html?tour=${part}`;
     },
