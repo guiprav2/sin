@@ -563,7 +563,18 @@ The page that started the session is its host. It holds the song and saves it, a
 
 The host can take someone out of the session with **Remove** next to their name. They could come back from a new page with their link, so to keep someone from editing, press **New edit link** (it shows once someone has joined): the old edit link stops working, and those who joined with it can only listen until they get the new one. The listen link stays the same. Guests who need a copy can save a song file while they're in. Imported audio and video go from the host to guests by themselves; SoundFonts the host added by hand don't.
 
-Agents can join too. On a guest's page, every harness operation that changes the song goes to the host and answers once the host has applied it. The `session.*` operations start, join and leave sessions.
+### Voice chat
+
+Talk while you work. Before starting a session, the host chooses in the Share menu whether it has **voice chat** (on by default), and **who can speak**: **Everyone** (the default, listen-only guests too) or **Only those I let**. Both stay that way for the whole session.
+
+- **Your microphone** is off until you turn it on: **Turn my microphone on** in the Share menu, or the microphone button next to **Share**. The browser asks to use it the first time. Headphones keep the song out of what you send.
+- **Next to each name**, a microphone shows whether that person may speak, has theirs on, and is speaking now (it lights up green).
+- **The host decides who speaks**: **Mute** next to a name silences that person for everyone and turns their microphone off; **Let speak** lets them talk again (they turn their microphone back on themselves).
+- **Voices aren't part of the song**: they play apart from Sin's sound, so they're never in a recording or an export.
+
+Each person's voice goes straight to everyone else, like the rest of the session, and every page plays a voice only while the host's list, which the host signs, says that person may speak. So muting someone works on every page that listens, even if their page keeps sending. Voice suits the small groups sessions are made for: each person's voice is sent to each of the others, about 30 to 50 kbit/s each.
+
+Agents can join too. On a guest's page, every harness operation that changes the song goes to the host and answers once the host has applied it. The `session.*` operations start, join and leave sessions; `session.start` takes `voice` and `speak`, `session.mic` turns this page's microphone on or off, and `session.speak` lets the host mute or unmute someone.
 
 ### How it's kept safe
 

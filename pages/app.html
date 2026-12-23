@@ -358,6 +358,20 @@
                 </button>
               </div>
             </div>
+            <button
+              wf-if="state.app.session?.voice &amp;&amp; state.app.session?.mayspeak"
+              wf-onclick="post('app.toggleMic')"
+              wf-title="state.app.session?.micLabel"
+              aria-label="Microphone"
+              class="ml-2 h-8 w-9 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) flex items-center justify-center VoiceButton"
+              value=""
+            >
+              <i
+                class="nf"
+                wf-class="{{state.app.session?.mic ? 'nf-fa-microphone text-[#2f9e44]' : 'nf-fa-microphone_slash text-(--mute)'}}"
+                aria-hidden="true"
+              ></i>
+            </button>
             <div
               class="menu relative ml-2"
               wf-if="!state.app.tour || state.app.tour.share"
@@ -391,6 +405,40 @@
                     in their own color. Each person's undo only takes back their
                     own changes.
                   </p>
+                  <div class="mt-3 flex flex-col gap-2 ShareMenu-voiceSetup">
+                    <label
+                      class="flex items-center gap-2 cursor-pointer ShareMenu-voiceOn"
+                      ><input
+                        type="checkbox"
+                        wf-checked="state.app.sessionVoice.on"
+                        class="size-4 accent-(--red) cursor-pointer"
+                        value="on"
+                      /><span class="font-semibold">Voice chat</span
+                      ><span class="text-sm text-(--mute)"
+                        >talk while you work</span
+                      ></label
+                    ><label
+                      wf-if="state.app.sessionVoice.on"
+                      class="ml-6 flex items-center gap-2 text-sm ShareMenu-voiceWho"
+                      ><span class="text-(--mute)">Who can speak</span
+                      ><select
+                        wf-value="state.app.sessionVoice.who"
+                        class="h-7 rounded bg-(--key) px-1 cursor-pointer"
+                        value="all"
+                      >
+                        <option value="all" selected="">Everyone</option>
+                        <option value="some">Only those I let</option>
+                      </select></label
+                    >
+                    <p
+                      wf-if="state.app.sessionVoice.on"
+                      class="ml-6 text-xs text-(--mute)"
+                    >
+                      Listen-only guests too, unless you choose otherwise. You
+                      can mute or unmute anyone during the session. This can't
+                      be changed once it starts.
+                    </p>
+                  </div>
                   <button
                     wf-onclick="post('app.startSession')"
                     class="mt-3 h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold ShareMenu-start"
@@ -418,18 +466,64 @@
                       ><span class="max-w-48 truncate">{{x.label}}</span
                       ><span class="text-(--mute) text-xs"
                         >{{x.rw ? 'can edit' : 'listening'}}</span
+                      ><i
+                        wf-if="x.voice"
+                        class="nf shrink-0 w-4 text-center"
+                        wf-class="{{x.voiceCls}}"
+                        wf-title="x.voiceTip"
+                        aria-hidden="true"
+                      ></i>
+                      <span class="flex-1"></span
+                      ><button
+                        wf-if="x.speakToggle"
+                        wf-onclick="post('app.setSpeak', x.id, !x.speak)"
+                        wf-title="(x.speak ? 'Mute ' : 'Let ') + x.label + (x.speak ? ' for everyone' : ' speak')"
+                        class="h-6 rounded px-2 text-xs text-(--mute) hover:bg-(--key) hover:text-black cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) whitespace-nowrap ShareMenu-speak"
+                        value=""
                       >
-                      <button
+                        {{x.speakLabel}}</button
+                      ><button
                         wf-if="x.removable"
                         wf-onclick="post('app.removePerson', x.id)"
                         wf-title="'Take ' + x.label + ' out of the session'"
-                        class="ml-auto h-6 rounded px-2 text-xs text-(--mute) hover:bg-(--key) hover:text-black cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ShareMenu-remove"
+                        class="h-6 rounded px-2 text-xs text-(--mute) hover:bg-(--key) hover:text-black cursor-pointer focus-visible:outline-2 focus-visible:outline-(--red) ShareMenu-remove"
                         value=""
                       >
                         Remove
                       </button>
                     </li>
                   </ul>
+                  <div
+                    wf-if="state.app.session?.voice"
+                    class="mt-3 flex items-center gap-2 ShareMenu-micRow"
+                  >
+                    <button
+                      wf-if="state.app.session?.mayspeak"
+                      wf-onclick="post('app.toggleMic')"
+                      class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold flex items-center gap-2 ShareMenu-mic"
+                      value=""
+                    >
+                      <i
+                        class="nf"
+                        wf-class="{{state.app.session?.mic ? 'nf-fa-microphone text-[#2f9e44]' : 'nf-fa-microphone_slash'}}"
+                        aria-hidden="true"
+                      ></i
+                      ><span class="max-w-56 truncate"
+                        >{{state.app.session?.micLabel}}</span
+                      >
+                    </button>
+                    <p
+                      wf-if="!state.app.session?.mayspeak"
+                      class="text-sm text-(--mute) ShareMenu-micNote"
+                    >
+                      <i
+                        class="nf nf-fa-microphone_slash"
+                        aria-hidden="true"
+                      ></i>
+                      Voice chat is on: you can hear the others, and the host
+                      decides who speaks.
+                    </p>
+                  </div>
                   <p class="mt-1 text-(--mute)">
                     Anyone with a link can join. Give the edit link only to
                     people who should change the song: it holds the key their
@@ -485,9 +579,46 @@
                       ><span class="max-w-48 truncate">{{x.label}}</span
                       ><span class="text-(--mute) text-xs"
                         >{{x.rw ? 'can edit' : 'listening'}}</span
-                      >
+                      ><i
+                        wf-if="x.voice"
+                        class="nf shrink-0 w-4 text-center"
+                        wf-class="{{x.voiceCls}}"
+                        wf-title="x.voiceTip"
+                        aria-hidden="true"
+                      ></i>
                     </li>
                   </ul>
+                  <div
+                    wf-if="state.app.session?.voice"
+                    class="mt-3 flex items-center gap-2 ShareMenu-micRow"
+                  >
+                    <button
+                      wf-if="state.app.session?.mayspeak"
+                      wf-onclick="post('app.toggleMic')"
+                      class="h-8 rounded bg-(--key) shadow-[0_2px_0_#9b9f98] hover:bg-white active:translate-y-px active:shadow-[0_1px_0_#9b9f98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--red) px-3 font-semibold flex items-center gap-2 ShareMenu-mic"
+                      value=""
+                    >
+                      <i
+                        class="nf"
+                        wf-class="{{state.app.session?.mic ? 'nf-fa-microphone text-[#2f9e44]' : 'nf-fa-microphone_slash'}}"
+                        aria-hidden="true"
+                      ></i
+                      ><span class="max-w-56 truncate"
+                        >{{state.app.session?.micLabel}}</span
+                      >
+                    </button>
+                    <p
+                      wf-if="!state.app.session?.mayspeak"
+                      class="text-sm text-(--mute) ShareMenu-micNote"
+                    >
+                      <i
+                        class="nf nf-fa-microphone_slash"
+                        aria-hidden="true"
+                      ></i>
+                      Voice chat is on: you can hear the others, and the host
+                      decides who speaks.
+                    </p>
+                  </div>
                   <p class="mt-1 text-(--mute)">
                     This is the host’s song. Your changes go to the host, who
                     shares them with everyone. Your own song comes back when you

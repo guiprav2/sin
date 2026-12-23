@@ -170,6 +170,7 @@ export default class App {
     view: { bar: 0, bars: 8, top: 76 }, score: store.getItem(SCORE) !== 'off', roles: store.getItem(ROLES) === 'on', v: {}, tips: [],
     // The Chords panel: the stretch of the chord row picked, and the chord being looked for after it
     askName: false, nameDraft: '', // Asking a guest for their name before they join a live session
+    sessionVoice: { on: true, who: 'all' }, // Voice chat for the next session hosted here: whether it has it, and who may speak to begin with (all, or some: those the host lets)
     session: null, // A live session: { role: master|peer, status, rw, links: { edit, view }, count, editors } (see refreshSession)
     bridge: null, // On a deployed Sin, whether it's connected to a bridge on the visitor's computer: off, looking or connected
     tour: null, // The tour's bar, on app.html?tour=… (see lib/tour/player.js)
@@ -478,6 +479,8 @@ export default class App {
       },
       ended: why => this.leaveSession(why === 'kick' ? 'The host took you out of the session. Your own song is back.' : 'The host ended the session. Your own song is back.'),
       people: () => { this.dropKeys(); this.refreshSession(); this.refresh(); d.update(); },
+      voices: () => this.playVoices(),
+      muted: () => this.say('The host muted you, so your microphone is off.'),
       mediaIds: () => new Set(this.song.tracks.flatMap(t => t.clips || []).map(c => c.media)),
       rekeyed: () => {
         let kept = joined();
@@ -668,7 +671,21 @@ export default class App {
     let s = this.session;
     this.state.session = s && {
       role: s.role, status: s.status, rw: s.role === 'master' || s.rw, links: s.links(), count: s.count, editors: s.editors, met: s.role === 'master' && !!s.keys?.met,
-      people: s.people.map(x => ({ id: x.id, label: x.label + (x.id === s.me ? ' (you)' : ''), color: x.color, rw: x.rw, cls: `bg-[${safeColor(x.color)}]`, removable: s.role === 'master' && x.id !== 'host' })),
+      voice: s.voice.on, mic: !!s.mic, mayspeak: s.mayspeak, speakAll: s.voice.all,
+      micLabel: s.mic ? 'Turn my microphone off' : 'Turn my microphone on',
+      people: s.people.map(x => {
+        let mine = x.id === s.me, speaking = this.speaking.has(x.id);
+        return {
+          id: x.id, label: x.label + (mine ? ' (you)' : ''), color: x.color, rw: x.rw, cls: `bg-[${safeColor(x.color)}]`, removable: s.role === 'master' && x.id !== 'host',
+          // Voice: an icon for whether they may speak, have their microphone on, and are speaking now; and the host's switch
+          voice: s.voice.on,
+          voiceCls: bem('ShareMenu-voice', { v: speaking ? 'speaking' : x.mic ? 'on' : x.speak ? 'off' : 'muted' }) + ' ' + (!x.speak ? 'nf-fa-microphone_slash text-(--red)' : speaking ? 'nf-fa-microphone text-[#2f9e44] animate-pulse' : x.mic ? 'nf-fa-microphone text-black' : 'nf-fa-microphone text-(--mute) opacity-50'),
+          voiceTip: !x.speak ? `${mine ? 'You' : x.label} can't speak${s.role === 'master' ? '' : ' (the host decides)'}` : speaking ? 'Speaking' : x.mic ? 'Microphone on' : 'Microphone off',
+          speakToggle: s.role === 'master' && s.voice.on && x.id !== 'host',
+          speakLabel: x.speak ? 'Mute' : 'Let speak',
+          speak: !!x.speak,
+        };
+      }),
     };
     // The master keeps everyone's playhead roughly in step, and everyone keeps the others up to date with their selection.
     if (this.beatTimer?.s !== s) {
@@ -680,11 +697,94 @@ export default class App {
     }
   }
 
+  /* Voice chat in a live session (see lib/session.js) */
+
+  voiceEls = new Map(); // Peer id -> { stream, audio, meter }: each other person's voice, on an <audio> of its own
+  speaking = new Set(); // People ids of those whose voice is loud enough right now, this page's own included
+
+  // Plays the others' voices that may be heard, and lets go of those that left. They play on <audio> elements, apart
+  // from Sin's own sound, so they're never in a recording or an export.
+  playVoices() {
+    let s = this.session, streams = s?.streams || new Map();
+    for (let [peer, x] of this.voiceEls) {
+      if (streams.get(peer) === x.stream) continue;
+      x.audio.srcObject = null;
+      x.meter?.disconnect();
+      this.voiceEls.delete(peer);
+    }
+    for (let [peer, stream] of streams) {
+      let x = this.voiceEls.get(peer);
+      if (!x) {
+        let audio = new Audio();
+        audio.srcObject = stream;
+        this.voiceEls.set(peer, (x = { stream, audio, meter: this.meter(stream) }));
+      }
+      x.audio.muted = !s.audible(peer);
+      if (!x.audio.muted && x.audio.paused) x.audio.play().catch(() => this.say("Click the page once to hear the others' voices."));
+    }
+    // This page's own microphone gets a meter too, for its own speaking light
+    if (this.micMeter?.stream !== s?.mic) {
+      this.micMeter?.node.disconnect();
+      this.micMeter = s?.mic ? { stream: s.mic, node: this.meter(s.mic) } : null;
+    }
+    clearInterval(this.voiceTimer);
+    this.voiceTimer = s?.voice.on ? setInterval(() => this.listenForSpeech(), 200) : null;
+    if (!s?.voice.on && this.speaking.size) this.speaking.clear();
+    this.refreshSession();
+    d.update();
+  }
+
+  // An analyser on a stream, on a context of its own (not Sin's: nothing of it reaches the song's sound).
+  meter(stream) {
+    try {
+      this.voiceCtx ||= new AudioContext();
+      let node = this.voiceCtx.createAnalyser();
+      node.fftSize = 512;
+      this.voiceCtx.createMediaStreamSource(stream).connect(node);
+      return node;
+    } catch (err) { console.warn('Voice meter', err); return null; }
+  }
+
+  // Who's speaking now: whoever's voice is above a whisper. The list is redrawn only when that changes.
+  listenForSpeech() {
+    let s = this.session;
+    if (!s) return;
+    if (this.voiceCtx?.state === 'suspended') this.voiceCtx.resume().catch(() => {});
+    let loud = node => {
+      if (!node) return false;
+      let buf = new Float32Array(node.fftSize);
+      node.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let v of buf) sum += v * v;
+      return Math.sqrt(sum / buf.length) > 0.02;
+    };
+    let now = new Set();
+    for (let [peer, x] of this.voiceEls) if (!x.audio.muted && loud(x.meter)) now.add(s.person(peer)?.id);
+    if (s.mic && loud(this.micMeter?.node)) now.add(s.me);
+    now.delete(undefined);
+    if (now.size === this.speaking.size && [...now].every(x => this.speaking.has(x))) return;
+    this.speaking = now;
+    this.refreshSession();
+    d.update();
+  }
+
+  async setMic(on) {
+    let s = this.session;
+    if (!s) throw new Error('Not in a live session');
+    try { await s.setMic(on); } catch (err) {
+      let why = err.name === 'NotAllowedError' ? 'Allow microphone access to speak in the session.' : err.name === 'NotFoundError' ? 'No microphone was found.' : `${err.message}.`;
+      this.say(why);
+      throw err;
+    }
+    this.playVoices();
+    if (on) this.say('Your microphone is on: everyone in the session hears you. Headphones keep the song out of it.');
+  }
+
   async hostSession() {
     if (touring && !this.tour.shareable) return this.say('Take over the tour first: click anywhere in Sin, then Share.');
     if (this.session) return this.state.session;
-    let s = (this.session = new Session(this.sessionEvents()));
-    try { await s.host(); } catch (err) {
+    let s = (this.session = new Session(this.sessionEvents())), v = this.state.sessionVoice;
+    try { await s.host(hosted(), { on: v.on, all: v.who !== 'some' }); } catch (err) {
       this.session = null;
       this.say(`The session couldn't start: ${err.message}`);
       throw err;
@@ -2700,6 +2800,13 @@ export default class App {
     /* Live sessions */
 
     startSession: () => this.hostSession().catch(() => {}),
+    toggleMic: () => this.setMic(!this.session?.mic).catch(() => {}),
+    // Host: lets someone speak in the session, or mutes them
+    setSpeak: (id, allow) => {
+      let s = this.session, who = s?.people.find(x => x.id === id);
+      if (!who || !s.setSpeak(id, allow)) return;
+      this.say(allow ? `${who.label} can speak now.` : `${who.label} is muted for everyone.`);
+    },
     // A new edit link: the old one stops working, and those who joined with it can only listen until they get the new one.
     newEditLink: async () => {
       if (this.session?.role !== 'master') return;
